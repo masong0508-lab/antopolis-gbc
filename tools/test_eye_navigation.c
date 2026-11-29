@@ -119,6 +119,56 @@ static void test_food_ingress(void) {
   }
 }
 
+// Exercise the production food and home guides on the same real terrain.
+extern void eye_ui_guide(char *,uint8_t,uint8_t,uint8_t,uint8_t,uint8_t,uint8_t);
+uint8_t hgt[32][32];
+static void expect_detour(int x, int y, int tx, int ty, unsigned bits,
+                          const char *home) {
+  char row[24];
+  memcpy(hgt,terrain,sizeof hgt);
+  eye_ui_guide(row,0,1,(uint8_t)x,(uint8_t)y,(uint8_t)tx,(uint8_t)ty);
+  assert(strlen(row)==20 && !strncmp(row,home,strlen(home)));
+  assert(eye_food_bearing(terrain,berries,(uint8_t)x,(uint8_t)y)==bits);
+}
+
+static void test_adjacent_arrival(void) {
+  // The first side in the established tie order is north for E/W goals,
+  // east for N/S goals. Rotate and mirror both height transitions.
+  const int dx[4]={1,-1,0,0}, dy[4]={0,0,1,-1};
+  for (int i=0;i<4;i++) for (int base=1;base<=3;base+=2) {
+    int x=10,y=10,tx=x+dx[i],ty=y+dy[i];
+    int sx=i<2?0:1,sy=i<2?-1:0;
+    unsigned first=i<2?0x98:0x91,second=i<2?0x94:0x92;
+    const char *first_label=i<2?"DETOUR: NORTH":"DETOUR: EAST";
+    const char *second_label=i<2?"DETOUR: SOUTH":"DETOUR: WEST";
+    memset(terrain,base,sizeof terrain);
+    memset(berries,0,sizeof berries);
+    berries[ty][tx]=1;
+    terrain[ty][tx]=(uint8_t)(4-base);
+    terrain[ty-sy][tx-sx]=2; // only the second ramp reaches the target
+    expect_detour(x,y,tx,ty,second,second_label);
+    terrain[ty+sy][tx+sx]=2; // both ramps reach it; retain tie order
+    expect_detour(x,y,tx,ty,first,first_label);
+    terrain[ty+sy][tx+sx]=terrain[ty-sy][tx-sx]=(uint8_t)base;
+    terrain[y-sy][x-sx]=2; // diagonal from side, final cardinal leg too steep
+    expect_detour(x,y,tx,ty,second,second_label);
+    terrain[ty-sy][tx-sx]=0; // blocks clearance for that diagonal
+    terrain[ty+dy[i]][tx+dx[i]]=2; // remote ingress cannot prove a local route
+    expect_detour(x,y,tx,ty,0x40,"HOME: CHECK MAP");
+    berries[y-2*dy[i]][x-2*dx[i]]=1; // alternate ordinary berry
+    unsigned alternate[4]={0x92,0x91,0x98,0x94};
+    expect_detour(x,y,tx,ty,alternate[i],"HOME: CHECK MAP");
+    terrain[y][x]=0;
+    expect_detour(x,y,tx,ty,0x40,"HOME: CHECK MAP");
+  }
+  memset(terrain,1,sizeof terrain);
+  memset(berries,0,sizeof berries);
+  terrain[0][1]=3; berries[0][1]=1; terrain[1][1]=2;
+  expect_detour(0,0,1,0,0x94,"DETOUR: SOUTH");
+  terrain[0][1]=0;
+  expect_detour(0,0,1,0,0,"HOME: CHECK MAP");
+}
+
 static uint32_t diff_rng = 0x4d915ab3u;
 static uint32_t diff_next(void) {
   diff_rng ^= diff_rng << 13; diff_rng ^= diff_rng >> 17; diff_rng ^= diff_rng << 5;
@@ -147,6 +197,14 @@ static void test_food_scan_equivalence(void) {
     }
     uint8_t x=(uint8_t)(world%4==0?0:world%4==1?31:diff_next()&31u);
     uint8_t y=(uint8_t)(world%5==0?0:world%5==1?31:diff_next()&31u);
+    // The old oracle describes the unchanged policy. Isolate it from the
+    // new blocked-cardinal policy covered by the hand-checked maps above.
+    for (int j=0;j<4;j++) {
+      const int dx[4]={1,-1,0,0}, dy[4]={0,0,1,-1};
+      int tx=x+dx[j],ty=y+dy[j];
+      if (tx>=0 && tx<32 && ty>=0 && ty<32 &&
+          !previous_legal_leg(terrain,x,y,dx[j],dy[j])) berries[ty][tx]=0;
+    }
     uint8_t prior=filtered_reference(x,y);
     assert(eye_food_bearing(terrain,berries,x,y)==prior);
     ++cases;
@@ -156,6 +214,7 @@ static void test_food_scan_equivalence(void) {
 
 int main(void) {
   uint8_t x, y, bearing, i;
+  test_adjacent_arrival();
   test_food_ingress();
   memset(terrain, 1, sizeof terrain);
   for (i = 0; i < 16; i++) {

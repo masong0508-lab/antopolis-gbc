@@ -6,20 +6,20 @@
 #else
 #define BANKED
 #endif
-#include <stdint.h>
+#include "eye_steps.h"
 static void blank(char *b){uint8_t i;for(i=0;i<20;i++)b[i]=' ';b[20]=0;}
 static void field(char *b,uint8_t x,const char *s){while(*s&&x<20)b[x++]=*s++;}
 // Feedback codes are shared with the fixed-bank input loop:
  // 1 blocked, 2 picked up, 3 delivered, 4 missed, 5 enemy,
- // 6 queen damaged, 7 protected tutorial/sandbox queen.
+ // 6 queen damaged, 7 protected tutorial/sandbox queen, 8 no other worker.
 void eye_ui_notice(char *b,uint8_t result) BANKED {
-  static const char *const messages[8]={
+  static const char *const messages[9]={
     "", "BLOCKED: TURN FIRST", "FOOD PICKED UP", "FOOD DELIVERED",
     "NO ENEMY IN REACH", "ENEMY ANT DEFEATED", "RED QUEEN DAMAGED",
-    "PRACTICE QUEEN SAFE"
+    "PRACTICE QUEEN SAFE", "NO OTHER WORKER"
   };
   blank(b);
-  if(result<8) field(b,0,messages[result]);
+  if(result<9) field(b,0,messages[result]);
 }
 // The existing controls row acknowledges stationary scent immediately.
 // The caller updates it only when SELECT changes, using existing scratch.
@@ -47,11 +47,7 @@ void eye_ui_ahead(char *b,uint8_t target,uint8_t angle) BANKED {
 // No navigation map, extra ray cast, or bank-0 helper is needed.
 extern uint8_t hgt[32][32];
 static uint8_t ui_legal_home_leg(uint8_t x,uint8_t y,int8_t dx,int8_t dy) {
-  int8_t nx=(int8_t)x+dx,ny=(int8_t)y+dy,delta;
-  if(nx<0||ny<0||nx>=32||ny>=32) return 0;
-  if(!hgt[y][x]||!hgt[(uint8_t)ny][(uint8_t)nx]) return 0;
-  delta=(int8_t)hgt[(uint8_t)ny][(uint8_t)nx]-(int8_t)hgt[y][x];
-  return (uint8_t)(delta>=-1&&delta<=1);
+  return eye_legal_leg(hgt,x,y,dx,dy);
 }
 // After a proposed step, require a SECOND legal progress leg that is
 // not simply the reverse. Without this check the next HUD update could
@@ -67,16 +63,20 @@ static uint8_t ui_home_followup(uint8_t x,uint8_t y,uint8_t hx,uint8_t hy,
 }
 // A nearby sidestep can get around a one-cell moat or cliff without
 // claiming a full-world route. Two legal cardinal legs, no persistent
-// state, no BFS queue, extra WRAM, or ray redraw. Return 1 north,
-// 2 east, 3 south, 4 west, or 0 for no safe local detour.
+// state, no BFS queue, extra WRAM, or ray redraw. Return food-bearing bits.
 static uint8_t ui_home_detour(uint8_t x,uint8_t y,uint8_t hx,uint8_t hy) {
   static const int8_t sx[4]={0,1,0,-1};
   static const int8_t sy[4]={-1,0,1,0};
+  static const uint8_t bearing[4]={8,1,4,2};
   uint8_t i;
+  if ((x == hx && (y + 1u == hy || hy + 1u == y)) ||
+      (y == hy && (x + 1u == hx || hx + 1u == x))) {
+    return eye_adjacent_detour(hgt,x,y,hx,hy);
+  }
   for(i=0;i<4;i++)
     if(ui_legal_home_leg(x,y,sx[i],sy[i]) &&
        ui_home_followup(x,y,hx,hy,sx[i],sy[i]))
-      return (uint8_t)(i+1);
+      return bearing[i];
   return 0;
 }
 // Prefer plain compass words to the old cryptic two-letter codes and X/Y
@@ -108,10 +108,10 @@ void eye_ui_guide(char *b,uint8_t nav,uint8_t carry,
         uint8_t detour=ui_home_detour(x,y,hx,hy);
         // The word DETOUR distinguishes a verified local two-step bypass
         // from a guaranteed route to the nest (which it is not).
-        if(detour==1) field(b,0,"DETOUR: NORTH");
-        else if(detour==2) field(b,0,"DETOUR: EAST");
-        else if(detour==3) field(b,0,"DETOUR: SOUTH");
-        else if(detour==4) field(b,0,"DETOUR: WEST");
+        if(detour==8) field(b,0,"DETOUR: NORTH");
+        else if(detour==1) field(b,0,"DETOUR: EAST");
+        else if(detour==4) field(b,0,"DETOUR: SOUTH");
+        else if(detour==2) field(b,0,"DETOUR: WEST");
         else field(b,0,"HOME: CHECK MAP");
         return;
       }

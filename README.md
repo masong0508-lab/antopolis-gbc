@@ -7,6 +7,11 @@ legal diagonal approach can make the berry eligible again. The compass
 checks local terrain within its eight-tile scan. Distant obstacles can still
 require a detour.
 
+When a cliff berry or home nest is exactly one tile away, the compass checks
+which side actually reaches it. After a sidestep, a legal diagonal may take
+you straight to the goal. A ramp may instead take two more cardinal steps.
+If neither side reaches the nest, a carrier sees **HOME: CHECK MAP**.
+
 The ANT EYE lesson advances after you pilot a dry, living black worker and
 return to the map with START. If all your workers are submerged or dead,
 the map displays **NO WORKER** and the lesson stays active.
@@ -309,7 +314,9 @@ Switching workers now updates the view position before processing any
 movement, bite or scent input from that same frame. Previously A plus a
 direction could move the newly selected worker beside the old worker,
 even across disconnected islands. Simultaneous actions now originate
-from the worker actually selected.
+from the worker actually selected. With a single eligible worker, A shows
+**NO OTHER WORKER** and leaves the current view in place. A bite, movement
+or scent command pressed alongside A still acts on that worker.
 
 Submerged workers are excluded from direct control, and first-person
 navigation rejects a water origin. A worker awaiting its ordinary colony
@@ -494,7 +501,12 @@ improve controller responsiveness.
 
 ### ANT EYE controller latency
 
-The 3D viewport now draws **two columns per input cycle** instead of four. This bounds each expensive software-raster slice, allowing more responsive movement, turning, and bite input on the real GBC CPU. The image still renders the same 20 columns and 12 rows, using the same tiles and no extra frame buffers. The final scene may take more shorter steps to refresh, so CI now retains a real-emulator short-button combat regression instead of relying exclusively on source-level tests.
+The viewport redraws two columns per input interval. It samples A, B and START
+after each ray, after packing, and after uploading each column. A sampled press
+survives release until the interval ends. START returns to the map first, and
+A selects the worker before B bites. Repeated presses of one button in the same
+interval count once. Movement and scent use the latest held direction and SELECT
+level. A full sweep still draws all 20 columns from one camera pose.
 
 ### More recognizable map ants
 
@@ -566,7 +578,7 @@ bank overflows or the BANKED trampoline reaches switchable ROM.
 When carrying food, the first-person compass can now suggest a safe
 `DETOUR: NORTH/EAST/SOUTH/WEST` if the direct homeward step is
 blocked by water or a cliff. It checks the actual terrain for **two
-legal cardinal legs** and rejects a second move that merely backtracks
+legal cardinal legs** on longer approaches and rejects a second move that merely backtracks
 to the original tile. This helps a worker steer around small moats
 instead of always saying `HOME: CHECK MAP` despite an open bypass.
 It deliberately does **not** claim a full maze route: when no local

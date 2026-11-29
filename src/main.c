@@ -1309,22 +1309,32 @@ void eye_occ_pair(uint8_t ox, uint8_t oy, uint8_t nx, uint8_t ny) BANKED;
 void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANKED; // isolated pure ray march in ROM bank 3
 void eye_build_antennae(uint8_t *scratch) BANKED; // 480-byte procedural mask, once per entry
 // Scratch bytes 0..479 = antenna masks, 480..503 = HUD text,
-// 504..515 = one column of palette attributes. No new permanent RAM.
+// 504..515 = one attribute column, 516..518 = sampled levels, pending edges and last handled levels.
 void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED;
-static void view_cols(uint8_t vx, uint8_t vy, uint8_t c0, uint8_t c1, uint8_t angle) {
-  uint8_t c, r, eh = hgt[vy][vx];
+enum { EYE_HELD, EYE_PRESSED, EYE_HANDLED };
+static void eye_sample(uint8_t *input) {
+  uint8_t k = joypad();
+  input[EYE_PRESSED] |= (k & ~input[EYE_HELD]) & (J_A | J_B | J_START);
+  input[EYE_HELD] = k;
+}
+
+static void view_cols(uint8_t vx, uint8_t vy, uint8_t c0, uint8_t c1,
+                      uint8_t angle, uint8_t *input) {
+  uint8_t c, eh = hgt[vy][vx];
   VBK_REG = VBK_ATTRIBUTES;
   for (c = c0; c < c1; c++) {
     disable_interrupts();
     view_col(c, vx, vy, eh, angle);
     enable_interrupts();
-    // Leave the existing interrupt opportunity between ray and packing.
-    // No VRAM or fixed-bank helpers are called inside either ROM3 routine.
+    eye_sample(input);
     disable_interrupts();
     eye_pack_column(c, tbuf);
     enable_interrupts();
-    for (r = 0; r < VR; ++r) set_win_tile_xy(c, VY0 + r, tbuf[504u + r]);
+    eye_sample(input);
+    // The viewport's attributes AND its 2bpp patterns live in bank 1.
+    set_win_tiles(c, VY0, 1, VR, tbuf + 504);
     set_bkg_data(c * VR, VR, tcol);
+    eye_sample(input);
   }
   VBK_REG = VBK_TILES;
 }
@@ -1396,8 +1406,14 @@ static uint8_t eye_bite(uint8_t vi, uint8_t vx, uint8_t vy) {
   return result;
 }
 
+static void eye_show_notice(uint8_t notice) {
+  disable_interrupts(); eye_ui_notice((char *)tbuf + 480, notice); enable_interrupts();
+  put_str(0, 14, (const char *)tbuf + 480);
+}
+
 static void eye(void) {                              // pilot a black ant; food, scents and combat persist in the colony
-  uint8_t i, x, y, k, p, prev, vi = MAXA, best = 255, d, rep = 0, go = 1, vx = 0, vy = 0, vcol = VX, dirty = 0, dirs, last = 0, nav = 0, need_nav = 1;
+  uint8_t i, x, y, k, vi = MAXA, best = 255, d, rep = 0, go = 1, vx = 0, vy = 0, vcol = VX, dirty = 0, dirs, nav = 0, need_nav = 1;
+  uint8_t *const input = tbuf + 516;
   uint8_t notice = 0, render_x = 0, render_y = 0, render_angle = 0;
   for (i = 0; i < MAXA; i++) if (vok(i)) { d = dist(ant[i].x, cx) + dist(ant[i].y, cy); if (d < best) { best = d; vi = i; } }
   // There is no controllable ant until the colony hatches a living worker.
@@ -1430,7 +1446,8 @@ static void eye(void) {                              // pilot a black ant; food,
   disable_interrupts(); eye_occ_init(); enable_interrupts();
   notice = eye_pilot(vi, ant[vi].x, ant[vi].y, 0); // resolve landing tile on entry
   move_win(7, 0);
-  prev = joypad() & ~J_SELECT;       // acknowledge held entry scent; keep START suppressed
+  input[EYE_HELD] = joypad();          // suppress actions held on entry
+  input[EYE_HANDLED] = 0;             // acknowledge SELECT held on entry
   while (1) {
     if (go) {                                        // 1 = jump to the chosen ant, 2 = same spot (turned / walked)
       if (go == 1) { vx = ant[vi].x; vy = ant[vi].y; need_nav = 1; }
@@ -1457,12 +1474,13 @@ static void eye(void) {                              // pilot a black ant; food,
       put_str(18, 0, (const char *)tbuf + 501);
       put_str(0, 1, (const char *)tbuf + 480);
       disable_interrupts();
-      eye_ui_guide((char *)tbuf + 480, nav, ant[vi].carry,
-                   vx, vy, nestx[0], nesty[0]);
       if (notice) eye_ui_notice((char *)tbuf + 480, notice);
+      else eye_ui_guide((char *)tbuf + 480, nav, ant[vi].carry,
+                        vx, vy, nestx[0], nesty[0]);
       enable_interrupts();
       put_str(0, 14, (const char *)tbuf + 480);
     }
+    input[EYE_PRESSED] = 0;
     vsync();
     // Two columns per input interval instead of four. Full 20-column
     // sweeps need ten short slices rather than five long stalls; controls
@@ -1472,40 +1490,45 @@ static void eye(void) {                              // pilot a black ant; food,
       // One sweep uses a single camera pose even while new input arrives.
       // The dirty flag still queues the newest pose for the next sweep.
       if (!vcol) { render_x = vx; render_y = vy; render_angle = vang; }
-      view_cols(render_x, render_y, vcol, (uint8_t)(vcol + 2), render_angle);
+      view_cols(render_x, render_y, vcol, (uint8_t)(vcol + 2), render_angle, input);
+#else
+      eye_sample(input);
 #endif
       vcol += 2;
       if (vcol >= VX && dirty) { vcol = 0; dirty = 0; }
-    }   // complete every sweep; redo after camera changes during a sweep
-    k = joypad(); p = k & ~prev;
-    if ((k ^ prev) & J_SELECT) {
+    } else eye_sample(input);
+    k = input[EYE_HELD];
+    if (input[EYE_PRESSED] & J_START) break;
+    if ((k ^ input[EYE_HANDLED]) & J_SELECT) {
       disable_interrupts(); eye_ui_scent((char *)tbuf + 480, k & J_SELECT); enable_interrupts();
       put_str(0, 17, (const char *)tbuf + 480);
     }
-    prev = k;
-    if (p & J_START) break;
-    if (p & J_A) {
+    if (input[EYE_PRESSED] & J_A) {
       // Switch only among living workers. The old loop could select the
       // queen as an unmovable camera, despite advertising NEXT ANT.
       for (i = 0; i < MAXA; i++) {
         vi = (vi + 1u >= MAXA) ? 0 : vi + 1u;
         if (vok(vi)) break;
       }
-      if (i < MAXA) {
+      // The final slot in this circular search is the current worker.
+      if (i < MAXA - 1u) {
         // Commit the new camera before processing this poll's movement,
         // bite or scent. Otherwise A+UP teleports this ant to the old one.
         vx = ant[vi].x; vy = ant[vi].y;
         notice = eye_pilot(vi, vx, vy, 0);
         if (!notice) sfx_food();
         go = 1; need_nav = 1;
+      } else {
+        notice = 8;
+        sfx_food();                    // keep the switch-button acknowledgement
+        eye_show_notice(notice);
       }
     }
-    if (p & J_B) {
+    if (input[EYE_PRESSED] & J_B) {
       notice = eye_bite(vi, vx, vy);
       if (notice != 4 && notice != 7 && !go) go = 2; // Redraw only a changed enemy.
       else if (notice == 4 || notice == 7) {
-        disable_interrupts(); eye_ui_notice((char *)tbuf + 480, notice); enable_interrupts();
-        put_str(0, 14, (const char *)tbuf + 480);
+        eye_show_notice(notice);
       }
       if (over) break;
     }
@@ -1514,7 +1537,8 @@ static void eye(void) {                              // pilot a black ant; food,
       if (!go) go = 2;                 // one sweep for a changed scent tile, not every held frame
     }
     dirs = k & (J_LEFT | J_RIGHT | J_UP | J_DOWN);
-    if (dirs != last) { rep = 0; last = dirs; }
+    if ((k ^ input[EYE_HANDLED]) & (J_LEFT | J_RIGHT | J_UP | J_DOWN)) rep = 0;
+    input[EYE_HANDLED] = k;
     if (dirs) {
       if (rep == 0 || (rep >= 8 && !(rep & 3))) {
         if (dirs & J_RIGHT) { vang = (vang + 1) & 15; notice = 0; go = 2; }
@@ -1528,8 +1552,7 @@ static void eye(void) {                              // pilot a black ant; food,
             sfx_deny();
             if (notice != 1) {
               notice = 1;
-              disable_interrupts(); eye_ui_notice((char *)tbuf + 480, notice); enable_interrupts();
-              put_str(0, 14, (const char *)tbuf + 480);
+              eye_show_notice(notice);
             }
           }
         }

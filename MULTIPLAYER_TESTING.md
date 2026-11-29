@@ -206,11 +206,17 @@ emulator screenshots are retained for visual review.
 
 ## Short input during live ANT EYE redraw
 
-Input is sampled after each two-column software render slice. The emulator
-must demonstrate that a short B press, movement, and the title-map exit
-remain responsive during live drawing, and that the ray sweep completes
-all twenty columns even after repeated turns. Never increase the per-slice
-budget to an unbounded full viewport redraw.
+Run `python3 tools/gbc_eye_response_smoke.py build/empire-ants.gbc` with
+the matching linker map and .noi symbol file beside the cartridge. Its
+mixed-terrain fixture turns with RIGHT on frames 1–2, then taps B on
+frames 5–7. The adjacent enemy must fall. Separate runs switch a worker,
+return to the map, and check START priority using the same short pulse.
+During a two-column slice, the dispatcher keeps one rising edge per action
+and uses the most recent direction and SELECT levels. A one-worker A press
+must show NO OTHER WORKER without a scene redraw. The fixture also compares
+all 240 attribute bytes and all 3,840 pattern bytes against the original ROM
+at five settled views. For the blocked adjacent berry and nest, follow the
+southern ramp and check pickup, delivery and the battery tribute.
 
 ## ROM-level movement validation (UI independent)
 

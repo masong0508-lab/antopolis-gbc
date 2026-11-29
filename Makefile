@@ -6,13 +6,12 @@ LCCFLAGS ?=
 # BANKED calls switched away the trampoline mid-call and shut down the LCD.
 # GBDK CRT0 uses ROM 0x150..0x1FF for its actual startup code,
 # not merely the 0x100..0x14F Nintendo header. Never put _HOME there.
-# Place the banked-call trampolines at 0x200. Their verified end
-# is 0x41F; fixed CODE begins at 0x4C0, leaving 161 bytes of safety
-# space between areas while reclaiming 48 unused ROM bytes for usability.
-# CI verifies neither area overlaps the other or crosses ROM bank 0.
-BANKFIX = -Wl-b_HOME=0x0200 -Wl-b_CODE=0x04C0
+# Rectangular window uploads link GBDK's tile-copy helpers in HOME.
+# Starting fixed CODE at 0x04E0 leaves 142 bytes after HOME ends at
+# 0x0452. CI checks this reserve and the upper fixed-code boundary.
+BANKFIX = -Wl-b_HOME=0x0200 -Wl-b_CODE=0x04E0
 all: build/empire-ants.gbc
-build/empire-ants.gbc: $(wildcard src/*.c) $(wildcard src/*.h)
+build/empire-ants.gbc: Makefile $(wildcard src/*.c) $(wildcard src/*.h)
 	mkdir -p build
 	$(LCC) $(LCCFLAGS) $(BANKFIX) -Wf--opt-code-size -Wl-m -Wl-j -Wm-yc -Wm-yt0x1B -Wm-ya1 -Wm-yo4 -Wm-yn"EMPIRE-ANTS" -o $@ src/*.c
 clean:
@@ -25,13 +24,13 @@ test:
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_terrain_food.c -o build/test_terrain_food
 	./build/test_terrain_food
 	python3 tools/test_colony_hatching.py
-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_navigation.c -o build/test_eye_navigation
+	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic -DEYE_UI_HOST_TEST tools/test_eye_navigation.c src/eye_ui.c src/eye_steps.c -o build/test_eye_navigation
 	./build/test_eye_navigation
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_occupancy.c -o build/test_eye_occupancy
 	./build/test_eye_occupancy
 	python3 tools/test_eye_occupancy_integration.py
 	python3 tools/test_eye_column_packing.py
-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_ui.c -o build/test_eye_ui
+	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_ui.c src/eye_steps.c -o build/test_eye_ui
 	./build/test_eye_ui
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_help_paging.c -o build/test_help_paging
 	./build/test_help_paging

@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""Real-ROM ANT EYE arrival, short-pulse, work-count and viewport regressions."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+
+from gbc_pilot_safety_smoke import Cartridge
+from gbc_queen_safety_smoke import battery_fixture, checksum
+
+
+def fixture(case):
+    ram = bytearray(battery_fixture(False, False).getvalue())
+    heights = [1] * 1024
+    workers = [(10, 10, 1)]
+    ram[338:466] = bytes(128)
+    if case == "food":
+        heights[10 * 32 + 11] = 3
+        heights[11 * 32 + 11] = 2
+        ram[338 + 10 * 4 + 1] = 1 << 3
+    elif case == "home":
+        heights = [3] * 1024
+        heights[26 * 32 + 4] = heights[5 * 32 + 27] = 1
+        heights[27 * 32 + 4] = 2
+        workers = [(3, 26, 5)]
+        ram[75] = 11
+    else:
+        # Reproduce the original missed-bite probe exactly.
+        heights = [((y * 19 + x * 29) % 11) % 4 for y in range(32) for x in range(32)]
+        heights[26 * 32 + 4] = heights[5 * 32 + 27] = heights[10 * 32 + 10] = 1
+        workers = [(10, 10, 1 if case == "empty" else 5)]
+        if case in ("bite", "switch", "double-a", "priority", "chords", "scene"):
+            heights[10 * 32 + 11] = 1
+            workers.append((11, 10, 7 if case == "scene" else 3))
+        if case in ("switch", "double-a", "priority"):
+            heights[20 * 32 + 20] = 1
+            workers.append((20, 20, 1))
+        if case == "scene":
+            heights[10 * 32 + 9] = 1
+    ram[73:75] = bytes(workers[0][:2])
+    ram[82:338] = bytes(sum(heights[i + j] << (2 * j) for j in range(4))
+                        for i in range(0, 1024, 4))
+    ram[466:616] = bytes(150)
+    for i, worker in enumerate(workers):
+        ram[466 + 3*i:469 + 3*i] = bytes(worker)
+    ram[616] = checksum(ram[64:616])
+    return bytes(ram), len(workers)
+
+
+class Trace:
+    def __init__(self, cart, rom):
+        self.cart = cart
+        self.events = []
+        self.frame = 0
+        self.map_frame = None
+        self.vblanks = []
+        self.rays = []
+        self.heading_at_ray = []
+        self.symbols = {n: int(v, 16) for _, n, v in
+                        (line.split() for line in rom.with_suffix(".noi").read_text().splitlines()
+                         if line.startswith("DEF "))}
+        for name in ("joypad", "view_col", "eye_pack_column", "eye_food_hint", "eye_occ_pair",
+                     "eye_ui_notice", "eye_ui_ahead", "eye_bite_target", "set_win_tile_xy", "set_win_tiles",
+                     "set_bkg_data", "eye_ui_scent"):
+            address = self.symbols.get("_" + name)
+            if address is not None:
+                bank = address >> 16 or int(address >= 0x4000)
+                cart.pyboy.hook_register(bank, address & 0xffff, self.hook, name)
+
+    def hook(self, name):
+        if name == "view_col":
+            # GBDK's banked-call ABI stacks the return/bank trampoline
+            # and caller return address (six bytes) before these five args.
+            args = self.cart.pyboy.register_file.SP + 6
+            self.rays.append(tuple(self.cart.pyboy.memory[args:args + 5]))
+        elif name == "eye_ui_ahead":
+            self.heading_at_ray.append(len(self.rays))
+        self.events.append((self.frame, name, self.cart.pyboy.memory[0xff4f] & 1))
+
+    def tick(self, n):
+        for _ in range(n):
+            self.frame += 1
+            self.cart.pyboy.tick(1, False, False)
+            addr = self.symbols["_sys_time"]
+            mem = self.cart.pyboy.memory
+            self.vblanks.append(mem[addr] | (mem[addr + 1] << 8))
+            if self.map_frame is None and mem[0xff4a] == 128:
+                self.map_frame = self.frame
+
+    def press(self, keys, duration=3, after=150):
+        for key in keys:
+            self.cart.pyboy.button_press(key)
+        self.tick(duration)
+        for key in keys:
+            self.cart.pyboy.button_release(key)
+        self.tick(after)
+
+    def clear(self):
+        self.frame = 0
+        self.events.clear()
+        self.vblanks.clear()
+        self.rays.clear()
+        self.heading_at_ray.clear()
+
+    def frames(self, name):
+        return [f for f, n, _ in self.events if n == name]
+
+    def counts(self):
+        return dict(Counter(n for _, n, _ in self.events))
+
+
+def viewport(cart):
+    # Read the same signed/unsigned character addresses the LCD uses.
+    mem = cart.pyboy.memory
+    bank = mem[0xff4f] & 1
+    try:
+        cells = [0x9c00 + y * 32 + x for y in range(2, 14) for x in range(20)]
+        mem[0xff4f] = 0
+        indices = [mem[a] for a in cells]
+        mem[0xff4f] = 1
+        attrs = bytes(mem[a] for a in cells)
+        assert all(a & 8 for a in attrs), "Viewport must select VRAM bank 1"
+        pixels = bytearray()
+        for index in indices:
+            addr = (0x8000 + index * 16 if mem[0xff40] & 16 else
+                    0x9000 + ((index + 128) % 256 - 128) * 16)
+            pixels.extend(mem[addr:addr + 16])
+        assert len(set(indices)) == 240 and len(pixels) == 3840
+        return attrs, bytes(pixels)
+    finally:
+        mem[0xff4f] = bank
+
+
+# SHA-256 over all 240 attributes and all 240 displayed 16-byte patterns,
+# in screen order. Captured from the original 12102ac cartridge.
+GOLD = {
+    "carrier": [
+        "126390a2ad4fa939e2acbca7c0e4cc473f2d1fb2aa4196aba539834bea197793",
+        "2057eae450881c72b86ddfa9fbf8920602bc23dd51c73912acec4e4e790c2691"
+    ],
+    "turn": [
+        "acb6f4c6e4b724e15174b749653b2b7dab35259dfc07e85c02d831089d39af17",
+        "577e08b3ebfa5b0c024e681e00b604bd5de4e183cf85eff0ba99f843a7e882ff"
+    ],
+    "back": [
+        "126390a2ad4fa939e2acbca7c0e4cc473f2d1fb2aa4196aba539834bea197793",
+        "2057eae450881c72b86ddfa9fbf8920602bc23dd51c73912acec4e4e790c2691"
+    ],
+    "scent": [
+        "126390a2ad4fa939e2acbca7c0e4cc473f2d1fb2aa4196aba539834bea197793",
+        "2057eae450881c72b86ddfa9fbf8920602bc23dd51c73912acec4e4e790c2691"
+    ],
+    "scent_ahead": [
+        "0a2ced1aeefe48f2a88a37407483aa61c30438c7e42ec7337454431a1a17a333",
+        "43b16f52a5d20d72d55cab68650851ecc97e6aee36506eae120f1046f6380a8a"
+    ]
+}
+
+
+def run(rom, case, out):
+    cart = Cartridge(rom, case, out, make_fixture=fixture)
+    record = {"case": case, "failures": []}
+
+    def check(label, condition):
+        if not condition:
+            record["failures"].append(label)
+
+    try:
+        assert cart.load_save()
+        t = Trace(cart, rom)
+        if case in ("food", "home"):
+            x, y = cart.cursor()
+            record["guide"] = cart.row(14).strip()
+            check("south ramp guidance", record["guide"] ==
+                  ("FOOD: SOUTH NEAR" if case == "food" else "DETOUR: SOUTH"))
+            for key, dest in (("right", [x, y+1]), ("left", [x+1, y+1]), ("left", [x+1, y])):
+                # Start facing east; turn south, east, then north.
+                for _ in range(4):
+                    t.press([key])
+                t.press(["up"])
+                check("walk to " + str(dest), cart.cursor() == dest)
+            loaded = case == "food"
+            record["arrival"] = [cart.row(14).strip(), cart.workers()[0],
+                                 cart.tile("food", x+1, y), cart.tile("occ", x+1, y)]
+            check("pickup/delivery", cart.workers()[0]["carry"] == loaded and
+                  cart.row(14).strip() == ("FOOD PICKED UP" if loaded else "FOOD DELIVERED"))
+            check("destination occupancy", cart.tile("occ", x+1, y) == (9 if loaded else 3))
+            check("cleared old cell and food", cart.tile("occ", x+1, y+1) == 0 and
+                  cart.tile("food", x+1, y) == 0)
+            if not loaded:
+                for key in ("start", "start", "a"):
+                    t.press([key], 8, 80)
+                saved = cart.battery()
+                record["tribute"] = [saved[i] for i in (67, 75, 76)]
+                check("original checksummed tribute save", "GAME SAVED!" in cart.row(16) and
+                      checksum(saved[64:616]) == saved[616] and record["tribute"] == [1, 12, 51])
+        elif case in ("empty", "loaded", "no-ray"):
+            t.press(["b"])
+            check("prior miss", cart.row(14).strip() == "NO ENEMY IN REACH")
+            t.clear()
+            t.press(["a"], 90)
+            record["held_a"] = t.counts()
+            check("single HUD notice across held A", len(t.frames("eye_ui_notice")) == 1 and
+                  cart.row(14).strip() == "NO OTHER WORKER")
+            for fn in ("view_col", "eye_pack_column", "eye_food_hint", "eye_occ_pair"):
+                check("unchanged scene: " + fn, not t.frames(fn))
+            t.clear()
+            t.press(["a"])
+            check("release permits another A", len(t.frames("eye_ui_notice")) == 1)
+            if case == "no-ray":
+                t.clear()
+                t.press(["right"], 2, 80)
+                check("no-ray iterations keep sampling", not t.frames("view_col") and
+                      len(set(t.frames("joypad"))) >= 78 and cart.pyboy.memory[t.symbols["_vang"]] == 1)
+        elif case == "repeat":
+            cart.pyboy.button_press("right")
+            for _ in range(200):
+                t.tick(1)
+                if cart.pyboy.memory[t.symbols["_vang"]] == 3:
+                    break
+            cart.pyboy.button_release("right")
+            t.tick(200)
+            record["heading_at_ray"] = t.heading_at_ray
+            check("held repeat on handled intervals 0,8,12", t.heading_at_ray == [0,16,24])
+            check("complete sweep for each captured angle",
+                  t.rays == [(c,10,10,1,a) for a in (1,2,3) for c in range(20)])
+        elif case == "double-a":
+            t.press(["right"], 2, 0)
+            t.press(["a"], 1, 2)      # frame 3; released during frames 4–5
+            t.press(["a"], 2, 180)    # second rise at frame 6 of the same slice
+            check("two rises in one slice switch once", cart.cursor() == [20, 20] and
+                  len(t.frames("eye_occ_pair")) == 1)
+        elif case in ("bite", "switch", "exit", "priority", "turn", "turn-held"):
+            # RIGHT on relative frames 1–2. Action entirely inside frames 5–7.
+            t.press(["right"], 2, 2)
+            keys = {"bite":["b"], "switch":["a"], "exit":["start"],
+                    "priority":["start","a","b"], "turn":["a"], "turn-held":["a"]}[case]
+            t.press(keys, 18 if case == "turn-held" else 3, 180)
+            record["counts"] = t.counts()
+            record["polls_1_72"] = [f for f in t.frames("joypad") if f <= 72]
+            record["vblanks_1_72"] = (t.vblanks[71] - t.vblanks[0]) & 0xffff
+            record["first_rays"] = t.frames("view_col")[:4]
+            record["first_packs"] = t.frames("eye_pack_column")[:4]
+            record["dispatch"] = {fn: t.frames(fn) for fn in ("eye_bite_target","eye_occ_pair","eye_ui_notice")}
+            if case == "bite":
+                check("mid-slice bite killed adjacent enemy", not cart.workers()[1]["alive"] and
+                      cart.row(14).strip() == "ENEMY ANT DEFEATED")
+            elif case == "switch":
+                check("mid-slice switch", cart.cursor() == [20,20])
+                check("switch completes both captured poses",
+                      t.rays == [(c,x,x,1,1) for x in (10,20) for c in range(20)])
+            elif case in ("exit", "priority"):
+                record["map_frame"] = t.map_frame
+                check("mid-slice START exits", cart.pyboy.memory[0xff4a] == 128)
+                if case == "priority":
+                    check("START precedes A/B", not t.frames("eye_bite_target") and
+                          not t.frames("eye_occ_pair"))
+            else:
+                check("same-worker A during turn adds no sweep", len(t.frames("view_col")) == 20 and
+                      len(t.frames("eye_pack_column")) == 20 and cart.row(14).strip() == "NO OTHER WORKER")
+                check("direction release stopped turn", cart.pyboy.memory[t.symbols["_vang"]] == 1)
+                check("one bank-1 rectangle + pattern upload per column",
+                      len(t.frames("set_win_tiles")) == len(t.frames("set_bkg_data")) == 20 and
+                      all(b == 1 for _, n, b in t.events if n in ("set_win_tiles","set_bkg_data")))
+                check("HUD writes use bank zero", all(not b for _,n,b in t.events if n == "set_win_tile_xy"))
+        elif case == "chords":
+            t.press(["a","b"], 90, 150)
+            check("sole-worker A+B bites once", not cart.workers()[1]["alive"] and
+                  len(t.frames("eye_bite_target")) == 1 and cart.row(14).strip() == "ENEMY ANT DEFEATED")
+            t.press(["a","up","select"], 3, 150)
+            check("sole-worker A+walk+scent", cart.cursor() == [11,10] and cart.tile("ph",11,10) == 255)
+        elif case == "scene":
+            record["views"] = {}
+            poses = [("carrier", []), ("turn", ["right"]), ("back", ["left"]),
+                     ("scent", ["select"]), ("scent_ahead", ["down"])]
+            for label, keys in poses:
+                if keys:
+                    t.press(keys)
+                attrs, pixels = viewport(cart)
+                values = [hashlib.sha256(data).hexdigest() for data in (attrs,pixels)]
+                record["views"][label] = values
+                for suffix, data in (("attrs",attrs),("patterns",pixels)):
+                    (out / (label + "." + suffix)).write_bytes(data)
+                check("matching full viewport: " + label, values == GOLD.get(label))
+            check("scent and carrier landmarks", cart.tile("ph",10,10) == 255 and
+                  cart.cursor() == [9,10] and cart.tile("occ",11,10) == 10)
+        check("LCD stays enabled", cart.pyboy.memory[0xff40] & 0x80)
+    finally:
+        cart.pyboy.stop(save=False)
+    return record
+
+
+CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path)
+    parser.add_argument("--out", type=Path, default=Path("build/eye-response"))
+    parser.add_argument("--case", choices=(*CASES, "no-ray"), action="append")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    cases = []
+    for case in args.case or CASES:
+        result = run(args.rom, case, args.out)
+        print(case, result["failures"] or "PASS", flush=True)
+        cases.append(result)
+    (args.out / "report.json").write_text(json.dumps(cases, indent=2) + "\n")
+    return int(any(r["failures"] for r in cases))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

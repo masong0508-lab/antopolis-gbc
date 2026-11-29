@@ -73,8 +73,8 @@ def fixture(name):
 
 
 class Cartridge:
-    def __init__(self, rom, name, out):
-        self.ram, self.worker_count = fixture(name)
+    def __init__(self, rom, name, out, make_fixture=fixture):
+        self.ram, self.worker_count = make_fixture(name)
         self.out = out
         self.pyboy = PyBoy(str(rom), ram_file=io.BytesIO(self.ram),
                            window="null", cgb=True, sound_volume=0)

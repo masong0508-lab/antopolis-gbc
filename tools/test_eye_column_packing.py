@@ -6,7 +6,6 @@ root=Path(__file__).resolve().parents[1]
 render=(root/"src/eye_render.c").read_text()
 main=(root/"src/main.c").read_text()
 assert "eye_pack_column(c, tbuf);" in main
-assert "set_win_tile_xy(c, VY0 + r, tbuf[504u + r]);" in main
 assert "PMAP[" not in main
 assert "eye_fill_span(0, VR * 8, 0);" in render
 assert "eye_fill_span((uint8_t)a, lb, col);" in render

@@ -3,23 +3,11 @@
 #ifndef ANTOPOLIS_EYE_NAVIGATION_H
 #define ANTOPOLIS_EYE_NAVIGATION_H
 #include <stdint.h>
-#define EYE_WORLD 32
+#include "eye_steps.h"
 // Sixteen facing angles quantized to eight *movement* directions. Camera
 // still turns in 22.5 degree increments; walking now follows diagonals.
 static const int8_t EYE_DX[16] = { 1,1,1,1,0,-1,-1,-1,-1,-1,-1,-1,0,1,1,1 };
 static const int8_t EYE_DY[16] = { 0,0,1,1,1,1,1,0,0,0,-1,-1,-1,-1,-1,0 };
-static uint8_t eye_legal_leg(uint8_t heights[EYE_WORLD][EYE_WORLD],
-                             uint8_t x, uint8_t y, int8_t dx, int8_t dy) {
-  int8_t nx = (int8_t)x + dx, ny = (int8_t)y + dy, change;
-  uint8_t from, to;
-  if (nx < 0 || ny < 0 || nx >= EYE_WORLD || ny >= EYE_WORLD) return 0;
-  from = heights[y][x];
-  if (!from) return 0;
-  to = heights[(uint8_t)ny][(uint8_t)nx];
-  if (!to) return 0;
-  change = (int8_t)to - (int8_t)from;
-  return (uint8_t)(change >= -1 && change <= 1);
-}
 static uint8_t eye_try_step(uint8_t heights[EYE_WORLD][EYE_WORLD],
                             uint8_t *x, uint8_t *y,
                             uint8_t facing, int8_t dir) {
@@ -251,9 +239,15 @@ static uint8_t eye_food_bearing(uint8_t heights[EYE_WORLD][EYE_WORLD],
       seen = 0x40u;
       d = (uint8_t)((x > vx ? x - vx : vx - x) + dy);
       if (d < best) {
+        // Direct pickups were handled above. For a blocked neighbor the
+        // sidestep must reach THIS berry, not an unrelated entrance.
+        if (d == 1u) {
+          leg = eye_adjacent_detour(heights, vx, vy, x, y);
+          if (leg) return (uint8_t)(0x90u | leg);
+          continue;
+        }
         leg = eye_food_first_leg(heights, vx, vy, x, y);
         if (leg && eye_food_has_entry(heights, x, y)) {
-          if (d == 1u) return (uint8_t)(0x90u | leg);
           best = d; bearing = leg;
         }
       }

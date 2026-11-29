@@ -45,6 +45,8 @@ jobs:
         run: python3 -u tools/gbc_queen_safety_smoke.py build/empire-ants.gbc --out build/queen-safety
       - name: Keep worker selection, movement and actions in the same location
         run: python3 -u tools/gbc_pilot_safety_smoke.py build/empire-ants.gbc --out build/pilot-safety
+      - name: Check adjacent detours, in-sweep input and complete viewport bytes
+        run: python3 -u tools/gbc_eye_response_smoke.py build/empire-ants.gbc --out build/eye-response
       - name: Reject checksum-valid battery saves with invalid live-world coordinates
         run: python3 -u tools/gbc_save_integrity_smoke.py build/empire-ants.gbc --out build/save-integrity
       - name: Verify title controls and line/page help navigation
@@ -59,6 +61,7 @@ jobs:
             build/eye-smoke
             build/queen-safety
             build/pilot-safety
+            build/eye-response
             build/save-integrity
             build/title-help
             build/palette-transitions
@@ -97,6 +100,7 @@ jobs:
           make clean
           make GBDK_HOME="$PWD/gbdk" LCCFLAGS="-DEYE_DIAG_NO_RAY -DEYE_DIAG_FOOD_TRIVIAL"
           python3 -u tools/gbc_eye_smoke.py build/empire-ants.gbc --diagnostic-only --out build/eye-diag/trivial-food
+          python3 -u tools/gbc_eye_response_smoke.py build/empire-ants.gbc --case no-ray --out build/eye-diag/no-ray-input
       - name: Check short food scan without renderer
         if: always()
         run: |
@@ -174,3 +178,4 @@ jobs:
           path: |
             build/empire-ants.gbc
             build/empire-ants.map
+            build/empire-ants.noi
