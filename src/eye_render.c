@@ -112,7 +112,6 @@ void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANK
   uint8_t n, x, y, h, o, col, rim, carrying, lim = VR * 8, lb;
   const uint8_t height_bias = (uint8_t)(3u - eh);
   const int8_t (*depth_offsets)[8] = EYE_OFFSETS + 1;
-  const uint8_t *height_row, *occupancy_row;
   // Same half-cell increments as the former per-column arithmetic.
   rx = eye_ray_increment(angle, c);
   ry = eye_ray_increment((uint8_t)(angle + 12u), c);
@@ -121,8 +120,7 @@ void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANK
     px += rx; py += ry;
     if (px < 0 || py < 0 || px >= W * 256 || py >= H * 256) break;
     x = (uint8_t)(px >> 8); y = (uint8_t)(py >> 8);
-    height_row = hgt[y]; occupancy_row = occ[y];
-    h = height_row[x];
+    h = hgt[y][x];
     yt = 48 - (*depth_offsets)[(uint8_t)(h + height_bias)];
     lb = lim;
     if (yt < lb) {                                   // terrain pokes above everything nearer: paint it
@@ -172,7 +170,7 @@ void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANK
         cls[a] = 8;
       lim = (uint8_t)a;
     }
-    o = occupancy_row[x];
+    o = occ[y][x];
     carrying = o & 8u; o &= 7u;
     if (o && !(x == vx && y == vy) && eye_entity_centered((uint16_t)px, (uint16_t)py)) {
       rim = eye_entity_outer((uint16_t)px, (uint16_t)py);
