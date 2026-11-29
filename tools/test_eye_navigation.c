@@ -5,6 +5,106 @@
 #include <string.h>
 #include "../src/eye_navigation.h"
 static uint8_t terrain[32][32], berries[32][32];
+
+/* Frozen previous production route scan; compare actual behavior, not
+   an alternative approximation. The same safe leg helper is exercised
+   separately against the previous leg implementation. */
+static uint8_t previous_legal_leg(uint8_t heights[EYE_WORLD][EYE_WORLD],
+                             uint8_t x, uint8_t y, int8_t dx, int8_t dy) {
+  int8_t nx = (int8_t)x + dx, ny = (int8_t)y + dy, change;
+  if (nx < 0 || ny < 0 || nx >= EYE_WORLD || ny >= EYE_WORLD) return 0;
+  if (!heights[y][x] || !heights[(uint8_t)ny][(uint8_t)nx]) return 0;
+  change = (int8_t)heights[(uint8_t)ny][(uint8_t)nx] - (int8_t)heights[y][x];
+  return (uint8_t)(change >= -1 && change <= 1);
+}
+static uint8_t previous_food_bearing(uint8_t heights[EYE_WORLD][EYE_WORLD],
+                                uint8_t berries[EYE_WORLD][EYE_WORLD],
+                                uint8_t vx, uint8_t vy) {
+  uint8_t x, y, best = 255, d, leg, bearing = 0, seen = 0;
+  uint8_t x0 = vx > EYE_NAV_RADIUS ? vx - EYE_NAV_RADIUS : 0;
+  uint8_t x1 = vx < (31 - EYE_NAV_RADIUS) ? vx + EYE_NAV_RADIUS : 31;
+  uint8_t y0 = vy > EYE_NAV_RADIUS ? vy - EYE_NAV_RADIUS : 0;
+  uint8_t y1 = vy < (31 - EYE_NAV_RADIUS) ? vy + EYE_NAV_RADIUS : 31;
+  // A berry underfoot always wins. Avoid scanning the preceding rows.
+  if (berries[vy][vx] && heights[vy][vx]) return 0x90u;
+#if EYE_NAV_RADIUS >= 1
+  // A berry reachable in exactly one legal step beats a similarly
+  // close berry that needs a detour. Check only four immediate cells,
+  // preserving the old north/west/east/south row-order tie break.
+  if (vy && berries[vy-1u][vx] && eye_legal_leg(heights,vx,vy,0,-1)) return 0x98u;
+  if (vx && berries[vy][vx-1u] && eye_legal_leg(heights,vx,vy,-1,0)) return 0x92u;
+  if (vx<31u && berries[vy][vx+1u] && eye_legal_leg(heights,vx,vy,1,0)) return 0x91u;
+  if (vy<31u && berries[vy+1u][vx] && eye_legal_leg(heights,vx,vy,0,1)) return 0x94u;
+  // ANT EYE supports diagonal walking too. A diagonal pickup that
+  // passes both corner checks also takes only one move. Keep cardinal
+  // pickups first, then prefer a real diagonal over a cliff detour.
+  for (y = vy ? vy - 1u : vy; y <= (vy < 31u ? vy + 1u : vy); ++y) {
+    if (y == vy) continue;
+    for (x = vx ? vx - 1u : vx; x <= (vx < 31u ? vx + 1u : vx); ++x) {
+      if (x == vx || !berries[y][x]) continue;
+      leg = eye_food_first_leg(heights, vx, vy, x, y);
+      if ((leg & 3u) && (leg & 12u)) return (uint8_t)(0x90u | leg);
+    }
+  }
+#endif
+  for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+    if (!berries[y][x] || !heights[y][x]) continue;
+    seen = 0x40u; // nearby food exists, even without a safe local bearing
+    d = (uint8_t)((x > vx ? x - vx : vx - x) +
+                  (y > vy ? y - vy : vy - y));
+    if (d < best) {
+      leg = eye_food_first_leg(heights, vx, vy, x, y);
+      if (leg) {
+        // Directly reachable adjacent berries were already checked.
+        // Keep the old nearest-distance detour ordering as fallback.
+        if (d == 1u) return (uint8_t)(0x90u | leg);
+        best = d; bearing = leg;
+      }
+    }
+  }
+  /* The direction field uses bits 0..3. Spare bits 4/5 encode
+     coarse proximity without another world scan, ray cast or RAM map.
+     They are Manhattan DISTANCE bands, not promised travel times:
+     NEAR <=4, MID 5..8, FAR >=9 squares. */
+  return best == 255 ? seen : (uint8_t)(0x80u | bearing |
+            (best <= 4u ? 0x10u : best >= 9u ? 0x20u : 0u));
+}
+
+static uint32_t diff_rng = 0x4d915ab3u;
+static uint32_t diff_next(void) {
+  diff_rng ^= diff_rng << 13; diff_rng ^= diff_rng >> 17; diff_rng ^= diff_rng << 5;
+  return diff_rng;
+}
+static void test_food_scan_equivalence(void) {
+  unsigned cases=0, legs=0;
+  static const uint8_t pos[5]={0,1,15,30,31};
+  for(unsigned ix=0;ix<5;ix++)for(unsigned iy=0;iy<5;iy++)
+    for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)
+      for(unsigned h=0;h<4;h++)for(unsigned n=0;n<4;n++) {
+        uint8_t x=pos[ix],y=pos[iy];
+        int tx=x+dx,ty=y+dy;
+        memset(terrain,0,sizeof terrain);
+        terrain[y][x]=(uint8_t)h;
+        if(tx>=0&&tx<32&&ty>=0&&ty<32) terrain[ty][tx]=(uint8_t)n;
+        assert(eye_legal_leg(terrain,x,y,(int8_t)dx,(int8_t)dy)==
+               previous_legal_leg(terrain,x,y,(int8_t)dx,(int8_t)dy));
+        ++legs;
+      }
+  for(unsigned world=0;world<12000;world++){
+    unsigned kind=world%6;
+    for(unsigned y=0;y<32;y++)for(unsigned x=0;x<32;x++){
+      terrain[y][x]=(uint8_t)(kind==0?1:kind==1?0:diff_next()&3u);
+      berries[y][x]=(uint8_t)(kind==2?0:kind==3?1:diff_next()%(kind==4?97u:9u)==0);
+    }
+    uint8_t x=(uint8_t)(world%4==0?0:world%4==1?31:diff_next()&31u);
+    uint8_t y=(uint8_t)(world%5==0?0:world%5==1?31:diff_next()&31u);
+    uint8_t prior=previous_food_bearing(terrain,berries,x,y);
+    assert(eye_food_bearing(terrain,berries,x,y)==prior);
+    ++cases;
+  }
+  printf("GBC food guidance: %u exact bounded-world scan comparisons and %u movement-leg checks PASS\n",cases,legs);
+}
+
 int main(void) {
   uint8_t x, y, bearing, i;
   memset(terrain, 1, sizeof terrain);
@@ -260,5 +360,6 @@ int main(void) {
     }
   assert(eye_ground_class(3, 0, 0, 1) == 3);
   puts("GBC ANT EYE movement, targeting, food, scent visibility and terrain shading passed");
+  test_food_scan_equivalence();
   return 0;
 }

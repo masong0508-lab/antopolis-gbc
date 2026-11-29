@@ -11,9 +11,13 @@ static const int8_t EYE_DY[16] = { 0,0,1,1,1,1,1,0,0,0,-1,-1,-1,-1,-1,0 };
 static uint8_t eye_legal_leg(uint8_t heights[EYE_WORLD][EYE_WORLD],
                              uint8_t x, uint8_t y, int8_t dx, int8_t dy) {
   int8_t nx = (int8_t)x + dx, ny = (int8_t)y + dy, change;
+  uint8_t from, to;
   if (nx < 0 || ny < 0 || nx >= EYE_WORLD || ny >= EYE_WORLD) return 0;
-  if (!heights[y][x] || !heights[(uint8_t)ny][(uint8_t)nx]) return 0;
-  change = (int8_t)heights[(uint8_t)ny][(uint8_t)nx] - (int8_t)heights[y][x];
+  from = heights[y][x];
+  if (!from) return 0;
+  to = heights[(uint8_t)ny][(uint8_t)nx];
+  if (!to) return 0;
+  change = (int8_t)to - (int8_t)from;
   return (uint8_t)(change >= -1 && change <= 1);
 }
 static uint8_t eye_try_step(uint8_t heights[EYE_WORLD][EYE_WORLD],
@@ -219,18 +223,26 @@ static uint8_t eye_food_bearing(uint8_t heights[EYE_WORLD][EYE_WORLD],
     }
   }
 #endif
-  for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
-    if (!berries[y][x] || !heights[y][x]) continue;
-    seen = 0x40u; // nearby food exists, even without a safe local bearing
-    d = (uint8_t)((x > vx ? x - vx : vx - x) +
-                  (y > vy ? y - vy : vy - y));
-    if (d < best) {
-      leg = eye_food_first_leg(heights, vx, vy, x, y);
-      if (leg) {
-        // Directly reachable adjacent berries were already checked.
-        // Keep the old nearest-distance detour ordering as fallback.
-        if (d == 1u) return (uint8_t)(0x90u | leg);
-        best = d; bearing = leg;
+  /* Once a legal bearing exists, rows whose minimum Manhattan
+     distance cannot beat it need no reads or route checks. Until then
+     inspect every row so "food nearby but blocked" stays truthful.
+     Walk byte pointers and reuse the vertical distance for the row;
+     keep the exact old row/column order and strict tie comparison. */
+  for (y = y0; y <= y1; y++) {
+    uint8_t dy = y > vy ? y - vy : vy - y;
+    const uint8_t *fruit, *ground;
+    if (dy >= best) continue;
+    fruit = berries[y] + x0; ground = heights[y] + x0;
+    for (x = x0; x <= x1; ++x, ++fruit, ++ground) {
+      if (!*fruit || !*ground) continue;
+      seen = 0x40u;
+      d = (uint8_t)((x > vx ? x - vx : vx - x) + dy);
+      if (d < best) {
+        leg = eye_food_first_leg(heights, vx, vy, x, y);
+        if (leg) {
+          if (d == 1u) return (uint8_t)(0x90u | leg);
+          best = d; bearing = leg;
+        }
       }
     }
   }
