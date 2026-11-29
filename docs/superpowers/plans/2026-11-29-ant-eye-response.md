@@ -82,7 +82,7 @@ Use `eye_ui_notice` result 8 for `NO OTHER WORKER`; keep previous result meaning
   plus new response coverage. Address banking pressure with small refactoring
   within these routines; do not drop features, shorten visual sweeps or widen
   the ROM/save format to make the build fit.
-- [ ] Record exact commands/results, hashes, ROM/link-map and memory measures,
+- [x] Record exact commands/results, hashes, ROM/link-map and memory measures,
   input traces and work counts in the task report and
   `docs/verification/2026-11-29-ant-eye-response.md`. Self-review, check completed
   plan items and commit on local main; parent owns independent review and
