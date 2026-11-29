@@ -41,10 +41,12 @@ emulator that supports two linked Game Boy Color consoles.
   cardinal/diagonal steps, including safe backward steps, without crossing
   water or cliffs diagonally through a blocked corner. Camera turns must
   not snap unexpectedly when moving.
-- Without carrying food, the F HUD cue should point to the nearest berry
-  within eight tiles, or NOFOOD if none exists nearby. Pickup should
-  switch to the HOME arrows; after delivery the nearest berry cue should
-  reappear. Rotating in place must not force a food scan every frame.
+- Without carrying food, the food cue should prefer a legal one-step
+  pickup, then the nearest eligible berry within its eight-tile scan.
+  Candidates need a safe first leg and a legal entrance. Expect NO FOOD
+  NEARBY when no dry berries are nearby, or FOOD: CHECK MAP when none passes
+  the local checks. Pickup switches to HOME arrows; delivery restores the
+  food cue. Rotating in place must not force a food scan every frame.
 - Bite in all eight facing directions: it must target the cell actually
   ahead in the 3D view, hit enemy ants or the enemy queen when reachable,
   and refuse water/cliff/diagonal-corner attacks. Biting must not move the ant.
