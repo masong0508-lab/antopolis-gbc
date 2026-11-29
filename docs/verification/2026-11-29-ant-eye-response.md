@@ -185,3 +185,60 @@ edges, held SELECT transitions, complete pose capture, VRAM bank restoration,
 and the source boundary around solo ANT EYE. Physical-hardware frame rate
 and latency were not measured. The release owner handles independent review,
 publication and hosted CI for the final commit.
+
+## Final-review harness follow-up
+
+Starting at `8b1c40835f54b7193fac232ae2e0268e6e2c0eb8`, the response
+harness validates the selected case's measurement symbols before it
+registers hooks. The no-ray case allows the ray, pack and rectangular
+window symbols to be absent and registers those hooks whenever
+available. It still requires the polling, HUD and scene-update hooks
+and the heading symbol. The archived original-ROM replay above used
+the earlier harness. Original symbol maps can lack hooks that the
+current full response suite requires.
+
+The shipping run exited 0 with `food PASS`, `home PASS`, `empty PASS`,
+`loaded PASS`, `turn PASS`, `turn-held PASS`, `bite PASS`,
+`switch PASS`, `double-a PASS`, `repeat PASS`, `exit PASS`,
+`priority PASS`, `chords PASS` and `scene PASS`. The no-ray run
+printed `no-ray PASS`. Both report comparisons exited 0.
+
+```sh
+python3 -u tools/gbc_eye_response_smoke.py build/empire-ants.gbc --out /tmp/ant2-eye-final/shipping
+cmp build/final-eye_response/report.json /tmp/ant2-eye-final/shipping/report.json
+python3 -u tools/gbc_eye_response_smoke.py build/response-final-diag/empire-ants.gbc --case no-ray --out /tmp/ant2-eye-final/no-ray
+cmp build/response-final-diag/report.json /tmp/ant2-eye-final/no-ray/report.json
+```
+
+This probe kept the shipping ROM and map and removed one symbol from
+the copy of its NOI. The earlier harness printed `empty PASS` and
+exited 0 even though the food-scan count could no longer be measured.
+
+```sh
+mkdir -p /tmp/ant2-eye-final/missing
+cp build/empire-ants.{gbc,map} /tmp/ant2-eye-final/missing/
+sed '/^DEF _eye_food_hint /d' build/empire-ants.noi >/tmp/ant2-eye-final/missing/empire-ants.noi
+python3 -u tools/gbc_eye_response_smoke.py /tmp/ant2-eye-final/missing/empire-ants.gbc --case empty --out /tmp/ant2-eye-final/missing-before
+```
+
+With the validation in place, the same case exited 1 with
+`RuntimeError: empty: missing required symbols in /tmp/ant2-eye-final/missing/empire-ants.noi: _eye_food_hint`.
+The `scene` case using that copy printed `scene PASS` and exited 0.
+The diagnostic ROM with all three optional entries removed printed
+`no-ray PASS` and produced the same report as the unmodified diagnostic
+symbol file.
+
+```sh
+python3 -u tools/gbc_eye_response_smoke.py /tmp/ant2-eye-final/missing/empire-ants.gbc --case empty --out /tmp/ant2-eye-final/missing-after
+python3 -u tools/gbc_eye_response_smoke.py /tmp/ant2-eye-final/missing/empire-ants.gbc --case scene --out /tmp/ant2-eye-final/unrelated
+mkdir -p /tmp/ant2-eye-final/no-ray-stripped
+cp build/response-final-diag/empire-ants.{gbc,map} /tmp/ant2-eye-final/no-ray-stripped/
+sed -E '/^DEF _(view_col|eye_pack_column|set_win_tiles) /d' build/response-final-diag/empire-ants.noi >/tmp/ant2-eye-final/no-ray-stripped/empire-ants.noi
+python3 -u tools/gbc_eye_response_smoke.py /tmp/ant2-eye-final/no-ray-stripped/empire-ants.gbc --case no-ray --out /tmp/ant2-eye-final/no-ray-stripped
+cmp /tmp/ant2-eye-final/no-ray/report.json /tmp/ant2-eye-final/no-ray-stripped/report.json
+```
+
+PyBoy printed its SDL2 binary notice on launch. The staged whitespace
+check exited 0. This follow-up changed the harness and documentation
+and reused the earlier builds. The recorded comparison of 16 compiler
+warning lines still applies.

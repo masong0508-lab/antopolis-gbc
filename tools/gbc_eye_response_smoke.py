@@ -10,6 +10,22 @@ from gbc_pilot_safety_smoke import Cartridge
 from gbc_queen_safety_smoke import battery_fixture, checksum
 
 
+HOOKS = ("joypad", "view_col", "eye_pack_column", "eye_food_hint", "eye_occ_pair",
+         "eye_ui_notice", "eye_ui_ahead", "eye_bite_target", "set_win_tile_xy",
+         "set_win_tiles", "set_bkg_data", "eye_ui_scent")
+SLICE_CASES = ("bite", "switch", "exit", "priority", "turn", "turn-held")
+# Keep watching these when exported, but the no-ray build can omit the column renderer.
+NO_RAY_OPTIONAL_HOOKS = {"view_col", "eye_pack_column", "set_win_tiles"}
+REQUIRED_HOOKS = {
+    # These cases report counts for all hooks.
+    **dict.fromkeys(("empty", "loaded", *SLICE_CASES), HOOKS),
+    "no-ray": tuple(name for name in HOOKS if name not in NO_RAY_OPTIONAL_HOOKS),
+    "repeat": ("view_col", "eye_ui_ahead"),
+    "double-a": ("eye_occ_pair",),
+    "chords": ("eye_bite_target",),
+}
+
+
 def fixture(case):
     ram = bytearray(battery_fixture(False, False).getvalue())
     heights = [1] * 1024
@@ -49,7 +65,7 @@ def fixture(case):
 
 
 class Trace:
-    def __init__(self, cart, rom):
+    def __init__(self, cart, rom, case):
         self.cart = cart
         self.events = []
         self.frame = 0
@@ -57,12 +73,17 @@ class Trace:
         self.vblanks = []
         self.rays = []
         self.heading_at_ray = []
+        symbol_path = rom.with_suffix(".noi")
         self.symbols = {n: int(v, 16) for _, n, v in
-                        (line.split() for line in rom.with_suffix(".noi").read_text().splitlines()
+                        (line.split() for line in symbol_path.read_text().splitlines()
                          if line.startswith("DEF "))}
-        for name in ("joypad", "view_col", "eye_pack_column", "eye_food_hint", "eye_occ_pair",
-                     "eye_ui_notice", "eye_ui_ahead", "eye_bite_target", "set_win_tile_xy", "set_win_tiles",
-                     "set_bkg_data", "eye_ui_scent"):
+        required = ["_sys_time", *("_" + name for name in REQUIRED_HOOKS.get(case, ()))]
+        if case in ("no-ray", "repeat", "turn", "turn-held"):
+            required.append("_vang")
+        missing = [name for name in required if name not in self.symbols]
+        if missing:
+            raise RuntimeError(f"{case}: missing required symbols in {symbol_path}: {', '.join(missing)}")
+        for name in HOOKS:
             address = self.symbols.get("_" + name)
             if address is not None:
                 bank = address >> 16 or int(address >= 0x4000)
@@ -168,7 +189,7 @@ def run(rom, case, out):
 
     try:
         assert cart.load_save()
-        t = Trace(cart, rom)
+        t = Trace(cart, rom, case)
         if case in ("food", "home"):
             x, y = cart.cursor()
             record["guide"] = cart.row(14).strip()
@@ -231,7 +252,7 @@ def run(rom, case, out):
             t.press(["a"], 2, 180)    # second rise at frame 6 of the same slice
             check("two rises in one slice switch once", cart.cursor() == [20, 20] and
                   len(t.frames("eye_occ_pair")) == 1)
-        elif case in ("bite", "switch", "exit", "priority", "turn", "turn-held"):
+        elif case in SLICE_CASES:
             # RIGHT on relative frames 1–2. Action entirely inside frames 5–7.
             t.press(["right"], 2, 2)
             keys = {"bite":["b"], "switch":["a"], "exit":["start"],
