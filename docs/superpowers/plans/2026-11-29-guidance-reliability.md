@@ -32,9 +32,9 @@
 
 **Interfaces:** Preserve `eye_food_bearing(...)`, `eye_try_step(...)`, `step_ant(Ant *a)` and `eye(void)` contracts. A new internal `eye_food_has_entry(...)` helper may implement the bounded ingress predicate.
 
-- [ ] Add a baseline-failing navigation fixture: worker (8,8), height-1 world, berry at isolated height-3 (9,8), reachable berry (8,11); expect south. Cover blocked-only, a height-2 ramp, asymmetric diagonal entry and borders. Independently enumerate actual movement into candidate tiles for randomized equivalence after filtering impossible targets.
-- [ ] Extend the real `step_ant` harness with scripted rolls: target roll 0 versus away roll 31, both teams, defense and siege. Assert target choice and unchanged RNG consumption, plus non-target/blocked movement behavior. Watch baseline fail.
-- [ ] Extend PyBoy pilot safety coverage to the tutorial event: denied no-worker entry must leave bit 16 clear; valid entry must set it and permit lesson progression. Run against baseline to prove the defect.
-- [ ] Implement the bounded navigation predicate, target score 32 after its normal RNG draw, and event relocation. Set the link handshake to 5E/A3. Update player/compatibility documentation.
-- [ ] Run focused tests, `make test`, UI/art checks, GBDK ROM/link-layout check and the affected actual-ROM smoke tools. Record baseline warnings separately from new warnings.
-- [ ] Self-review and commit source/tests/docs on local main; root handles independent review, final workflow and normal push.
+- [x] Add a baseline-failing navigation fixture: worker (8,8), height-1 world, berry at isolated height-3 (9,8), reachable berry (8,11); expect south. Cover blocked-only, a height-2 ramp, asymmetric diagonal entry and borders. Independently enumerate actual movement into candidate tiles for randomized equivalence after filtering impossible targets.
+- [x] Extend the real `step_ant` harness with scripted rolls: target roll 0 versus away roll 31, both teams, defense and siege. Assert target choice and unchanged RNG consumption, plus non-target/blocked movement behavior. Watch baseline fail.
+- [x] Extend PyBoy pilot safety coverage to the tutorial event: denied no-worker entry must leave bit 16 clear; valid entry must set it and permit lesson progression. Run against baseline to prove the defect.
+- [x] Implement the bounded navigation predicate, target score 32 after its normal RNG draw, and event relocation. Set the link handshake to 5E/A3. Update player/compatibility documentation.
+- [x] Run focused tests, `make test`, UI/art checks, GBDK ROM/link-layout check and the affected actual-ROM smoke tools. Record baseline warnings separately from new warnings.
+- [x] Self-review and commit source/tests/docs on local main; root handles independent review, final workflow and normal push.
