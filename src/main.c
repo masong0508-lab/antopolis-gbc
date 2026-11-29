@@ -73,7 +73,9 @@ static uint16_t tt;                                // SAME GB: sys_time when thi
 typedef struct { uint8_t prv, lst, rp, su, sl; } Pad;   // one player's key state: previous keys, held dirs, repeat, SELECT used, SELECT before
 static Pad pad[2];
 static void swp(void);
-static uint8_t tut, tev, tutor, lcx, lcy;      // tutorial: lesson (0 = off), events the player did, from-title flag, last cursor
+// Existing lesson, event bits and launch lesson are visible in the emulator map.
+uint8_t tut, tev, tutor;
+static uint8_t lcx, lcy;                       // last cursor during the active lesson
 // Cheat code (in play): infinite mana + food. Ends on A, so it never collides with START (pause).
 static const uint8_t CHEAT[10] = {J_LEFT, J_LEFT, J_RIGHT, J_RIGHT, J_UP, J_DOWN, J_UP, J_DOWN, J_B, J_A};
 static const int8_t DX[4] = {1, -1, 0, 0};
@@ -783,6 +785,7 @@ static void step_ant(Ant *a) {
     else if (soldier) {                                 // soldiers march straight for the enemy nest
       de = dist(tx, goal_x) + dist(ty, goal_y);
       sc = -14 * (int16_t)de + (rand() & 31);
+      if (!de) sc = 32;  // Take an adjacent target, keeping its normal RNG draw.
     } else {
       // A real adjacent berry outranks even the strongest empty scent.
       // The forager still follows trails and retains its one RNG draw.
@@ -1172,8 +1175,8 @@ static void records_screen(void) {
 // ---------- 2 PLAYERS ----------
 // Only matching multiplayer revisions should handshake. The distinct pair of
 // greeting bytes rejects older ROMs before either side applies a foreign seed.
-#define LINK_HELLO 0x5D
-#define LINK_ACK   0xA4
+#define LINK_HELLO 0x5E
+#define LINK_ACK   0xA3
 // LINK CABLE: the GBs swap their joypad bytes every frame and run the same game in lockstep (same seed, same rules).
 // Swap one byte with the other GB. The GB that pressed START clocks (master); the other waits on its clock and
 // never sends 0xFF, so 0xFF means "not ready yet". lkl = 1 when nothing came back for ~3 s.
@@ -1396,11 +1399,11 @@ static uint8_t eye_bite(uint8_t vi, uint8_t vx, uint8_t vy) {
 static void eye(void) {                              // pilot a black ant; food, scents and combat persist in the colony
   uint8_t i, x, y, k, p, prev, vi = MAXA, best = 255, d, rep = 0, go = 1, vx = 0, vy = 0, vcol = VX, dirty = 0, dirs, last = 0, nav = 0, need_nav = 1;
   uint8_t notice = 0, render_x = 0, render_y = 0, render_angle = 0;
-  tev |= 16;
   for (i = 0; i < MAXA; i++) if (vok(i)) { d = dist(ant[i].x, cx) + dist(ant[i].y, cy); if (d < best) { best = d; vi = i; } }
   // There is no controllable ant until the colony hatches a living worker.
   // Do not permit a camera-only 'ghost walk' that changes no real world tile.
   if (vi >= MAXA) { say("NO WORKER: GROW COLONY"); sfx_deny(); return; }
+  tev |= 16;
   HIDE_SPRITES;
   // The title help scratch is idle during ANT EYE; use only its first 480
   // bytes for two gently curved antennae at the bottom of the 3D view.

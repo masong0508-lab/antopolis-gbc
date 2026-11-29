@@ -12,13 +12,14 @@ emulator that supports two linked Game Boy Color consoles.
    with the black player on one and red player on the other.
 3. Move the black cursor and raise/lower land. Repeat from the red player.
    Check that both consoles agree on land height, queen HP, ant counts
-   and who wins.
+   and who wins. When a soldier can legally step onto an adjacent intruder
+   or its siege target, both consoles should show it taking that step.
 4. Open the pause/help screen from either console and resume. Check for
    disjointed turns, stuck input or unresponsive buttons.
 5. Disconnect the cable during play. The exchange must time out instead
    of hanging forever, and the game should show LINK LOST.
 6. Restart and attempt to link an outdated game build. The revised hello/
-   reply handshake (0x5B / 0xA6) should refuse mismatched older builds.
+   reply handshake (0x5E / 0xA3) should refuse mismatched older builds.
 
 ## Single-console and first-person checks
 
@@ -32,8 +33,10 @@ emulator that supports two linked Game Boy Color consoles.
   updating as the ant walks. A cycles living workers without silently
   switching to an unmovable queen camera.
 - Entering ANT EYE with no living worker must return to the strategy map
-  with an explanation. Re-enter after food and workers change; old occupancy
-  sprites must not remain as ghosts in the ray view.
+  with an explanation. During the ANT EYE lesson, a denied entry keeps the
+  current lesson active. Enter with a dry worker and press START to return
+  to the map and open the next lesson card. After food or workers change,
+  re-enter and check that the ray view shows the current occupants.
 - Move in all 16 camera directions. Walking should quantize to eight
   cardinal/diagonal steps, including safe backward steps, without crossing
   water or cliffs diagonally through a blocked corner. Camera turns must
@@ -185,9 +188,10 @@ Place food diagonally across a water/cliff corner and verify the HUD does
 not display a false diagonal bearing. If the horizontal side is open, it
 should suggest that direction; if the nearest food has no legal immediate
 approach, it should choose a farther reachable source when one exists.
-If all food sources are blocked at the first step, show FOOD NONE rather
-than directing the worker into an impassable obstacle. The algorithm is
-greedy for its first step, not a full multi-tile shortest-path solver.
+On flat sand, place a berry on an adjacent isolated hill and a second berry
+three tiles south. The compass should point south. Remove the southern berry
+and check for **FOOD: CHECK MAP**. Add a height-two ramp beside the hill
+and check that the guide offers a local approach again.
 
 ## Near-ant render proportions
 

@@ -2,8 +2,9 @@
 """Check GBC pilot selection, concurrent controls, scent, and save continuity.
 
 Original-format battery fixtures place workers on disconnected islands.
-The real cartridge loads them through Continue and receives only ordinary
-buttons. World memory is read, never patched. The fixture's exact worker
+The real cartridge loads them through Continue. Two tutorial fixtures set the
+launch lesson during the load fade. After setup, ordinary buttons drive each
+case, including dismissing the lesson and entering ANT EYE. The exact worker
 bytes locate its private array once, without hardcoding a WRAM address.
 VRAM-bank selection is restored immediately after reading HUD glyphs.
 """
@@ -24,7 +25,7 @@ from gbc_queen_safety_smoke import battery_fixture, checksum
 GLYPHS = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:!/"
 CASES = ("switch-only", "switch-forward", "switch-backward", "switch-bite",
          "switch-scent", "stationary-scent", "entry-scent-held", "wet-entry", "wet-switch",
-         "no-dry-worker", "food-save-continue")
+         "no-dry-worker", "food-save-continue", "tutorial-denied", "tutorial-entry")
 
 
 def expanded_workers(ram):
@@ -49,12 +50,12 @@ def fixture(name):
     workers = [(10, 10, 1), (22, 22, 1)]
     if name == "switch-bite":
         workers += [(11, 10, 3), (23, 22, 3)]
-    if name in ("wet-entry", "no-dry-worker"):
+    if name in ("wet-entry", "no-dry-worker", "tutorial-denied"):
         heights[10 * 32 + 10] = 0
     if name == "wet-switch":
         heights[22 * 32 + 22] = 0
         workers += [(20, 22, 1)]
-    if name == "no-dry-worker":
+    if name in ("no-dry-worker", "tutorial-entry", "tutorial-denied"):
         workers = workers[:1]
     ram[82:338] = bytes(
         sum(heights[i + j] << (j * 2) for j in range(4))
@@ -80,7 +81,7 @@ class Cartridge:
         self.pyboy.set_emulation_speed(0)
         symbols = rom.with_suffix(".map").read_text()
         self.address = {}
-        for name in ("cx", "cy", "hgt", "food", "ph", "occ"):
+        for name in ("cx", "cy", "hgt", "food", "ph", "occ", "tut", "tev", "tutor"):
             match = re.search(r"([0-9A-Fa-f]{8})\s+_" + name + r"\b", symbols)
             assert match, "Missing world symbol: " + name
             self.address[name] = int(match[1], 16)
@@ -104,6 +105,12 @@ class Cartridge:
                            for v in self.pyboy.memory[start:start + 20])
         finally:
             self.pyboy.memory[0xFF4F] = bank & 1
+
+    def lesson(self):
+        return self.pyboy.memory[self.address["tut"]]
+
+    def eye_event(self):
+        return bool(self.pyboy.memory[self.address["tev"]] & 16)
 
     def cursor(self):
         return [self.pyboy.memory[self.address[name]] for name in ("cx", "cy")]
@@ -130,7 +137,7 @@ class Cartridge:
     def snapshot(self, suffix):
         self.pyboy.screen.image.save(self.out / (suffix + ".png"))
 
-    def load_save(self, boot=True, saved=None, hold_entry_keys=False):
+    def load_save(self, boot=True, saved=None, hold_entry_keys=False, tutorial=False):
         ram = self.ram if saved is None else saved
         if boot:
             self.tick(680)
@@ -151,6 +158,19 @@ class Cartridge:
         offset = world.find(pattern)
         assert offset >= 0 and world.find(pattern, offset + 1) < 0, "Worker fixture is not unique"
         self.worker_address = 0xC000 + offset
+        if tutorial:
+            # Continue normally starts at lesson 0. Change only the launch
+            # lesson during the fade, before play() opens the real card.
+            self.pyboy.memory[self.address["tutor"]] = 7
+            for _ in range(300):
+                if self.pyboy.memory[0xFF4A] == 0 and "6/8 ANT EYE" in self.row(1):
+                    break
+                self.tick(1)
+            else:
+                raise AssertionError("ANT EYE lesson card did not open")
+            self.press("start", 3, 6)
+            assert self.lesson() == 7 and not self.eye_event()
+            assert self.pyboy.memory[0xFF4A] == 128, "Lesson did not return to map"
         self.pyboy.button_press("select")
         self.pyboy.button_press("start")
         entered = False
@@ -159,7 +179,7 @@ class Cartridge:
             if self.row(0).startswith("ANT EYE"):
                 entered = True
                 break
-            if "NO WORKER" in self.row(1):
+            if "NO WORKER" in self.row(1) or (tutorial and self.lesson() != 7):
                 break
         else:
             raise AssertionError("Neither ANT EYE nor its no-worker feedback appeared")
@@ -196,10 +216,24 @@ def run_case(rom, name, out):
         record["checks"].append({"name": label, "passed": bool(passed)})
 
     try:
-        entered = cart.load_save(hold_entry_keys=name == "entry-scent-held")
+        tutorial = name in ("tutorial-denied", "tutorial-entry")
+        entered = cart.load_save(hold_entry_keys=name == "entry-scent-held", tutorial=tutorial)
         record["before"] = cart.state()
         cart.snapshot("before")
-        if name == "no-dry-worker":
+        if tutorial:
+            record["before"].update(lesson=cart.lesson(), eye_event=cart.eye_event())
+            check("entry matches the worker's terrain", entered == (name == "tutorial-entry"))
+            check("only a successful entry earns the ANT EYE event", cart.eye_event() == entered)
+            check("lesson waits while the worker is piloted or entry is denied", cart.lesson() == 7)
+            if entered:
+                cart.press("start", 18, 80)
+                check("return to map advances to the colony card",
+                      cart.lesson() == 8 and "7/8 THE COLONY" in cart.row(1))
+            else:
+                cart.tick(80)
+                check("denial leaves the ANT EYE task active on the map",
+                      cart.lesson() == 7 and not cart.eye_event() and cart.pyboy.memory[0xFF4A] == 128)
+        elif name == "no-dry-worker":
             check("submerged-only colony cannot enter ANT EYE", not entered)
             check("no-worker feedback remains on the map",
                   not entered and "NO WORKER" in cart.row(1) and cart.pyboy.memory[0xFF4A] == 128)
@@ -291,6 +325,8 @@ def run_case(rom, name, out):
                       bytes(cart.pyboy.memory[cart.worker_address:cart.worker_address + 300]) == expanded_workers(saved))
                 check("Continue does not respawn collected food", cart.tile("food", 11, 10) == 0)
         record["final"] = cart.state()
+        if tutorial:
+            record["final"].update(lesson=cart.lesson(), eye_event=cart.eye_event())
         cart.snapshot("after")
         record["result"] = "PASS" if all(item["passed"] for item in record["checks"]) else "FAIL"
     except Exception as error:
@@ -311,7 +347,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     report = {"rom_sha256": hashlib.sha256(args.rom.read_bytes()).hexdigest(),
               "map_sha256": hashlib.sha256(args.rom.with_suffix(".map").read_bytes()).hexdigest(),
-              "cases": [], "fixture": "Original-format battery saves; no live world or ROM patches"}
+              "cases": [], "fixture": "Original-format battery saves; tutorial cases set only the launch lesson"}
     for name in CASES:
         result = run_case(args.rom, name, args.out / name)
         report["cases"].append(result)

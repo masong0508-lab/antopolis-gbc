@@ -22,12 +22,13 @@ newgame = source.split("static void newgame(uint8_t load) {", 1)[1].split(
 )[0]
 assert "colony_guard_intercept(" in step
 assert "goal_x = enemy->x; goal_y = enemy->y; soldier = 1;" in step
-assert "sc = -14 * (int16_t)de + (rand() & 31);" in step
 assert "colony_home_threats(" not in step
 assert tick.count("colony_home_threats(") == 1
 assert tick.index("if (++slice < 8) return;") < tick.index("colony_home_threats(")
 assert "defend_i[0] = defend_i[1] = MAXA;" in newgame
 assert "tools/test_colony_defense.c" in makefile
+
+can_go = source.split("static uint8_t can_go(", 1)[1].split("\n}", 1)[0]
 
 FIXTURE = r"""
 #include <assert.h>
@@ -46,11 +47,13 @@ static uint8_t pl,mp,mana,omana,sandbox,tut;
 static unsigned rng_calls;
 static const int8_t DX[4]={1,-1,0,0}, DY[4]={0,0,1,-1};
 static uint8_t dist(uint8_t a,uint8_t b) { return a>b?a-b:b-a; }
-static uint8_t can_go(uint8_t x,uint8_t y,int8_t dx,int8_t dy) {
-  int xx=(int)x+dx, yy=(int)y+dy;
-  return (uint8_t)(xx>=0 && xx<32 && yy>=0 && yy<32);
+static uint8_t hgt[32][32], rolls[5];
+#define W 32
+#define H 32
+static unsigned fake_rand(void) {
+  assert(rng_calls < sizeof rolls);
+  return rolls[rng_calls++];
 }
-static unsigned fake_rand(void) { ++rng_calls; return 0; }
 #define rand fake_rand
 static void draw_cell(uint8_t x,uint8_t y) { (void)x; (void)y; }
 static void sfx_food(void) {}
@@ -73,6 +76,8 @@ static void setup(uint8_t t) {
   colony_home_threats(ant,nestx,nesty,defend_i);
   assert(defend_i[t]==1);
   assert(eye_occupancy_at(10,10,ant,food,qhp,nestx,nesty)==3u+t);
+  memset(hgt,1,sizeof hgt);
+  memset(rolls,0,sizeof rolls);
   rng_calls=0;
 }
 static void check_team(uint8_t t) {
@@ -103,9 +108,54 @@ static void check_team(uint8_t t) {
   step_ant(&ant[0]); assert(ant[0].x==10 && !ant[0].carry &&
       stock[t]==1 && rng_calls==4);
 }
+static void check_approach(uint8_t team) {
+  uint8_t other = team ^ 1u;
+  uint8_t target = team ? 9 : 11;  // west for red, east for black
+  uint8_t target_roll = team ? 1 : 0;
+  for (uint8_t siege = 0; siege < 2; ++siege) {
+    setup(team);
+    if (siege) {
+      ant[1].alive = 0;
+      ncnt[team] = thr[team];
+      nestx[other] = target;
+    } else {
+      ant[1].x = target;
+    }
+    memset(rolls, 31, 4);
+    rolls[target_roll] = 0;
+    rolls[4] = 1;  // queen damage follows all four movement draws
+    step_ant(&ant[0]);
+    assert(ant[0].x == target && ant[0].y == 10);
+    assert(rng_calls == (siege ? 5u : 4u));
+    assert(qhp[other] == (siege ? 9 : 10));
+  }
+
+  // Two tiles away: a roll of 28 on an away step ties the approaching
+  // step, and 29 beats it. Equal scores favor the earlier candidate.
+  for (unsigned noise = 27; noise <= 29; ++noise) {
+    setup(team);
+    ant[1].x = team ? 8 : 12;
+    rolls[1u - target_roll] = (uint8_t)noise;
+    uint8_t away_wins = noise > 28 || (noise == 28 && team);
+    step_ant(&ant[0]);
+    assert(ant[0].x == (away_wins ? 20 - target : target));
+    assert(ant[0].y == 10 && rng_calls == 4);
+  }
+
+  // A dry but too-steep target is skipped entirely. Among the three
+  // remaining steps the second draw goes to south in either team order.
+  setup(team);
+  ant[1].x = target;
+  hgt[10][target] = 3;
+  rolls[1] = 31;
+  step_ant(&ant[0]);
+  assert(ant[0].x == 10 && ant[0].y == 11 && rng_calls == 3);
+}
 int main(void) {
   check_team(0);
   check_team(1);
+  check_approach(0);
+  check_approach(1);
   puts("GBC live soldier step: both teams, early defense, stale threats, food delivery, offensive threshold PASS");
   return 0;
 }
@@ -113,7 +163,8 @@ int main(void) {
 with tempfile.TemporaryDirectory(prefix="gbc-defense-") as td:
     path = Path(td) / "defense.c"
     exe = Path(td) / "defense"
-    path.write_text(FIXTURE + "\nstatic void step_ant(Ant *a) {" +
+    path.write_text(FIXTURE + "\nstatic uint8_t can_go(" + can_go + "\n}" +
+                    "\nstatic void step_ant(Ant *a) {" +
                     step + "\n" + TESTS)
     cc = shlex.split(os.environ.get("HOSTCC", "cc"))
     subprocess.run(cc + ["-std=c99", "-Wall", "-Wextra", "-Werror",

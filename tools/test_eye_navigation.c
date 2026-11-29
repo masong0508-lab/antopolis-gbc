@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../src/eye_navigation.h"
 static uint8_t terrain[32][32], berries[32][32];
@@ -70,6 +71,54 @@ static uint8_t previous_food_bearing(uint8_t heights[EYE_WORLD][EYE_WORLD],
             (best <= 4u ? 0x10u : best >= 9u ? 0x20u : 0u));
 }
 
+/* Build the reference fruit map by walking OUT of each dry tile in every
+   direction. This models actual arrivals without sharing the scan's incoming
+   neighbor enumeration. Keep underfoot fruit even on isolated terrain. */
+static uint8_t filtered_reference(uint8_t vx, uint8_t vy) {
+  uint8_t reachable[32][32] = {{0}}, seen = 0;
+  for (uint8_t y = 0; y < 32; ++y) {
+    for (uint8_t x = 0; x < 32; ++x) {
+      if (!terrain[y][x]) continue;
+      if (berries[y][x] && abs((int)x - vx) <= EYE_NAV_RADIUS &&
+          abs((int)y - vy) <= EYE_NAV_RADIUS) seen = 0x40u;
+      for (uint8_t facing = 0; facing < 16; facing += 2) {
+        uint8_t tx = x, ty = y;
+        if (eye_try_step(terrain, &tx, &ty, facing, 1))
+          reachable[ty][tx] = berries[ty][tx];
+      }
+    }
+  }
+  reachable[vy][vx] = berries[vy][vx];
+  uint8_t prior = previous_food_bearing(terrain, reachable, vx, vy);
+  return prior ? prior : seen;
+}
+
+static void test_food_ingress(void) {
+  memset(terrain, 1, sizeof terrain);
+  memset(berries, 0, sizeof berries);
+  terrain[8][9] = 3;
+  berries[8][9] = berries[11][8] = 1;
+  assert(eye_food_bearing(terrain, berries, 8, 8) == 0x94u);
+  berries[11][8] = 0;
+  assert(eye_food_bearing(terrain, berries, 8, 8) == 0x40u);
+  terrain[7][9] = 2;  // North, east up the ramp, then south onto the cliff.
+  assert(eye_food_bearing(terrain, berries, 8, 8) == 0x98u);
+
+  // The only possible entrance to this corner is the diagonal from (1,1).
+  // Both side tiles are too high for the berry, but clear for that source.
+  memset(terrain, 3, sizeof terrain);
+  memset(berries, 0, sizeof berries);
+  for (uint8_t edge = 0; edge < 2; ++edge) {
+    uint8_t corner = edge ? 31 : 0, near = edge ? 30 : 1, scout = edge ? 28 : 3;
+    terrain[corner][corner] = berries[corner][corner] = 1;
+    assert(eye_food_bearing(terrain, berries, scout, scout) == 0x40u);
+    terrain[near][near] = 2;
+    assert(eye_food_bearing(terrain, berries, scout, scout) ==
+           (edge ? 0x85u : 0x8Au));  // six tiles, MID, southeast/northwest
+    berries[corner][corner] = 0;
+  }
+}
+
 static uint32_t diff_rng = 0x4d915ab3u;
 static uint32_t diff_next(void) {
   diff_rng ^= diff_rng << 13; diff_rng ^= diff_rng >> 17; diff_rng ^= diff_rng << 5;
@@ -98,7 +147,7 @@ static void test_food_scan_equivalence(void) {
     }
     uint8_t x=(uint8_t)(world%4==0?0:world%4==1?31:diff_next()&31u);
     uint8_t y=(uint8_t)(world%5==0?0:world%5==1?31:diff_next()&31u);
-    uint8_t prior=previous_food_bearing(terrain,berries,x,y);
+    uint8_t prior=filtered_reference(x,y);
     assert(eye_food_bearing(terrain,berries,x,y)==prior);
     ++cases;
   }
@@ -107,6 +156,7 @@ static void test_food_scan_equivalence(void) {
 
 int main(void) {
   uint8_t x, y, bearing, i;
+  test_food_ingress();
   memset(terrain, 1, sizeof terrain);
   for (i = 0; i < 16; i++) {
     x = 10; y = 10;
@@ -242,6 +292,7 @@ int main(void) {
   terrain[9][10] = 0;
   assert(eye_food_bearing(terrain, berries, 10, 10) == 0x92u);
   terrain[10][9] = 3;
+  terrain[11][9] = 2;  // A southern ramp makes the west cliff reachable.
   // West needs a detour; the directly accessible east berry wins.
   assert(eye_food_bearing(terrain, berries, 10, 10) == 0x91u);
   // With no directly reachable berry, still offer the original detour.
@@ -264,7 +315,7 @@ int main(void) {
   // a closer-looking cardinal berry that requires a cliff detour.
   memset(berries, 0, sizeof berries);
   berries[10][9] = berries[11][11] = 1;
-  terrain[10][9] = 3;
+  terrain[10][9] = 3; terrain[9][9] = 2;  // northern ramp to the west cliff
   assert(eye_food_bearing(terrain, berries, 10, 10) == 0x95u);
   // An actual cardinal pickup retains priority.
   berries[10][11] = 1;
@@ -273,7 +324,7 @@ int main(void) {
   terrain[10][11] = 0;
   // East blocks the diagonal. The old west-cliff detour prefers north.
   assert(eye_food_bearing(terrain, berries, 10, 10) == 0x98u);
-  terrain[10][9] = terrain[10][11] = 1;
+  terrain[9][9] = terrain[10][9] = terrain[10][11] = 1;
   memset(berries, 0, sizeof berries);
   berries[9][9] = berries[9][11] = berries[11][9] = berries[11][11] = 1;
   assert(eye_food_bearing(terrain, berries, 10, 10) == 0x9Au);

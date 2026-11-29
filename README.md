@@ -1,3 +1,20 @@
+## ANT EYE food guidance, tutorial progress and soldier movement (GBC)
+
+The food compass skips berries on isolated cliffs. When a farther berry has
+a safe first step and an entrance, the compass can point toward it. When all
+nearby berries fail these checks, the HUD shows **FOOD: CHECK MAP**. A ramp or a
+legal diagonal approach can make the berry eligible again. The compass
+checks local terrain within its eight-tile scan. Distant obstacles can still
+require a detour.
+
+The ANT EYE lesson advances after you pilot a dry, living black worker and
+return to the map with START. If all your workers are submerged or dead,
+the map displays **NO WORKER** and the lesson stays active.
+
+A defending soldier now steps onto an adjacent intruder when terrain permits.
+A soldier marching on the enemy queen takes the same opportunity at her nest.
+Use matching **5E/A3** ROMs for link play. Existing battery saves still load.
+
 ## Major GBC ANT EYE rendering and ROM banking pass
 
 The first-person 2bpp pixel packer and palette tables now live with the
@@ -38,8 +55,7 @@ initial button-hold delay when the eight-bit counter wraps. Recycling
 252 to 12 keeps the existing three-poll repeat phase indefinitely.
 SELECT home/rival chords and ordinary flood controls are unchanged.
 The native harness checks the actual repeat expressions for 20,000
-polls. No new permanent RAM or save data; use matching link revision
-5D/A4 for both cartridges. Cartridge and emulator verification pending.
+polls. This cursor change introduced link revision 5D/A4.
 
 ## One-move diagonal food navigation (GBC)
 
@@ -128,8 +144,8 @@ the rival nest for the existing queen-attack rule. Carrying food takes
 precedence over combat. Normal path scores, terrain restrictions,
 practice queen protection, and saved fields remain unchanged.
 
-The lockstep revision is now 5C/A5; both linked cartridges must be
-updated together. No new map buffer or permanent RAM is required.
+This arrival change introduced lockstep revision 5C/A5. No new map buffer
+or permanent RAM is required.
 Actual production arrival conditions are compiled and checked for both
 colonies in host tests. The full cartridge and emulator suites are
 required before release; siege balance and physical hardware are not

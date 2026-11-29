@@ -191,6 +191,19 @@ static uint8_t eye_food_first_leg(uint8_t heights[EYE_WORLD][EYE_WORLD],
   }
   return 0;
 }
+// A local bearing can point around a cliff even when nothing can enter
+// the berry's tile. Try the eight incoming steps from their actual origins:
+// diagonal corner clearance depends on the height of the starting tile.
+static uint8_t eye_food_has_entry(uint8_t heights[EYE_WORLD][EYE_WORLD],
+                                  uint8_t tx, uint8_t ty) {
+  for (uint8_t facing = 0; facing < 16; facing += 2) {
+    uint8_t x = (uint8_t)(tx - EYE_DX[facing]);
+    uint8_t y = (uint8_t)(ty - EYE_DY[facing]);
+    if (x < EYE_WORLD && y < EYE_WORLD &&
+        eye_try_step(heights, &x, &y, facing, 1)) return 1;
+  }
+  return 0;
+}
 // Food scan is bounded to a configurable 8-tile radius and only runs when the selected
 // ant CHANGES TILE, not on every ray/turn/frame. Return x/y bearing bits.
 static uint8_t eye_food_bearing(uint8_t heights[EYE_WORLD][EYE_WORLD],
@@ -239,7 +252,7 @@ static uint8_t eye_food_bearing(uint8_t heights[EYE_WORLD][EYE_WORLD],
       d = (uint8_t)((x > vx ? x - vx : vx - x) + dy);
       if (d < best) {
         leg = eye_food_first_leg(heights, vx, vy, x, y);
-        if (leg) {
+        if (leg && eye_food_has_entry(heights, x, y)) {
           if (d == 1u) return (uint8_t)(0x90u | leg);
           best = d; bearing = leg;
         }
