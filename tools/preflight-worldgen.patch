@@ -1,0 +1,436 @@
+diff --git a/src/terrain_build.c b/src/terrain_build.c
+--- a/src/terrain_build.c
++++ b/src/terrain_build.c
+@@ -1,104 +1,106 @@
+-/* One-time world-generation shaping lives in switchable ROM3 instead of
+-   the nearly full fixed game-code bank. No framebuffer, map allocation,
+-   per-tick CPU work or gameplay/save format changes. The caller guards the
+-   bank-1 audio ISR while each BANKED routine is active. */
+-#ifndef TERRAIN_BUILD_HOST_TEST
+-#pragma bank 3
+-#include <gb/gb.h>
+-#else
+-#define BANKED
+-#endif
+-#include <stdint.h>
+-
+-#define TERRAIN_SIZE 32
+-
+-void terrain_bump(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE],
+-                  uint8_t cx, uint8_t cy, uint8_t level,
+-                  uint8_t radius) BANKED {
+-  int8_t x,y;
+-  for(y=(int8_t)cy-radius; y<=(int8_t)cy+radius; y++)
+-    for(x=(int8_t)cx-radius; x<=(int8_t)cx+radius; x++)
+-      if(x>=0 && y>=0 && x<TERRAIN_SIZE && y<TERRAIN_SIZE)
+-        heights[(uint8_t)y][(uint8_t)x]=level;
+-}
+-
+-/* Reconcile accidental height-3/height-1 cliffs created by hill bumps.
+-   Water is intentionally unchanged; actual terraforming and sharp
+-   player-built escarpments remain possible during gameplay. */
+-void terrain_smooth(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE]) BANKED {
+-  uint8_t pass,x,y,a,b;
+-  for(pass=0;pass<3;pass++)
+-    for(y=0;y<TERRAIN_SIZE;y++)
+-      for(x=0;x<TERRAIN_SIZE;x++) {
+-        a=heights[y][x];
+-        if(!a) continue;
+-        if(x+1<TERRAIN_SIZE) {
+-          b=heights[y][x+1];
+-          if(b) {
+-            if(a>b+1) heights[y][x]=b+1;
+-            else if(b>a+1) heights[y][x+1]=a+1;
+-          }
+-        }
+-        a=heights[y][x];
+-        if(y+1<TERRAIN_SIZE) {
+-          b=heights[y+1][x];
+-          if(b) {
+-            if(a>b+1) heights[y][x]=b+1;
+-            else if(b>a+1) heights[y+1][x]=a+1;
+-          }
+-        }
+-      }
+-}
+-
+-/* Fair, immediate food for both colonies. The world generator already
+-   flattens a 3x3 area around each nest to dry, walkable terrain. Add
+-   exactly two starter berries next to each nest AFTER random scatter:
+-   black east+north, red west+south (rotationally symmetric). These
+-   positions are one legal ant move from the nest, and this function
+-   is never called when loading an existing save. No RNG draws, extra
+-   simulation ticks, new RAM, or cross-link divergence. */
+-void terrain_seed_nest_food(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE],
+-                            uint8_t berries[TERRAIN_SIZE][TERRAIN_SIZE],
+-                            const uint8_t nx[2], const uint8_t ny[2]) BANKED {
+-  uint8_t t,x,y;
+-  for (t=0;t<2;t++) {
+-    x=nx[t]; y=ny[t];
+-    if (x<TERRAIN_SIZE && y<TERRAIN_SIZE) {
+-      if (t==0) {
+-        if (x+1u<TERRAIN_SIZE && heights[y][x+1u]) berries[y][x+1u]=1;
+-        if (y>0 && heights[y-1u][x]) berries[y-1u][x]=1;
+-      } else {
+-        if (x>0 && heights[y][x-1u]) berries[y][x-1u]=1;
+-        if (y+1u<TERRAIN_SIZE && heights[y+1u][x]) berries[y+1u][x]=1;
+-      }
+-    }
+-  }
+-}
+-
+-/* A cell's appearance is derived from the actual terrain heights, NOT
+-   from a random overlay. Zero means the regular material tile; 1-4 are
+-   water against land (N,S,W,E), 5-8 are raised rock against lower ground.
+-   A single directional crest/foam tile is chosen with N>S>W>E priority
+-   at corners, so the visual never claims a passage where one does not
+-   exist. Physical heights and ant collisions are never changed.
+-   Only read-only neighbor checks; no buffers, allocations or RNG.
+-   Runs in ROM3 to keep the dangerously full fixed ROM bank small. */
+-uint8_t terrain_edge_pick(uint8_t heights[32][32],
+-                          uint8_t x, uint8_t y) BANKED {
+-  uint8_t h;
+-  if(x >= 32 || y >= 32) return 0;
+-  h = heights[y][x];
+-  if(h != 0 && h != 3) return 0;
+-  if(h == 0) {
+-    if(y && heights[y-1u][x]) return 1;
+-    if(y < 31u && heights[y+1u][x]) return 2;
+-    if(x && heights[y][x-1u]) return 3;
+-    if(x < 31u && heights[y][x+1u]) return 4;
+-  } else {
+-    if(y && heights[y-1u][x] < 3u) return 5;
+-    if(y < 31u && heights[y+1u][x] < 3u) return 6;
+-    if(x && heights[y][x-1u] < 3u) return 7;
+-    if(x < 31u && heights[y][x+1u] < 3u) return 8;
+-  }
+-  return 0;
+-}
++/* One-time world-generation shaping lives in switchable ROM3 instead of
++   the nearly full fixed game-code bank. No framebuffer, map allocation,
++   per-tick CPU work or gameplay/save format changes. The caller guards the
++   bank-1 audio ISR while each BANKED routine is active. */
++#ifndef TERRAIN_BUILD_HOST_TEST
++#pragma bank 3
++#include <gb/gb.h>
++#else
++#define BANKED
++#endif
++#include <stdint.h>
++
++#define TERRAIN_SIZE 32
++
++void terrain_bump(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE],
++                  uint8_t cx, uint8_t cy, uint8_t level,
++                  uint8_t radius) BANKED {
++  int8_t x,y;
++  for(y=(int8_t)cy-radius; y<=(int8_t)cy+radius; y++)
++    for(x=(int8_t)cx-radius; x<=(int8_t)cx+radius; x++)
++      if(x>=0 && y>=0 && x<TERRAIN_SIZE && y<TERRAIN_SIZE)
++        heights[(uint8_t)y][(uint8_t)x]=level;
++}
++
++/* Reconcile accidental height-3/height-1 cliffs created by hill bumps.
++   Water is intentionally unchanged; actual terraforming and sharp
++   player-built escarpments remain possible during gameplay. */
++void terrain_smooth(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE]) BANKED {
++  uint8_t x,y,a,b;
++  /* Generation only supplies 0..3. The sole forbidden dry edge is
++     1 beside 3; reducing a 3 to 2 cannot create another forbidden
++     edge. One complete right/down sweep therefore equals three. */
++    for(y=0;y<TERRAIN_SIZE;y++)
++      for(x=0;x<TERRAIN_SIZE;x++) {
++        a=heights[y][x];
++        if(!a) continue;
++        if(x+1<TERRAIN_SIZE) {
++          b=heights[y][x+1];
++          if(b) {
++            if(a>b+1) heights[y][x]=b+1;
++            else if(b>a+1) heights[y][x+1]=a+1;
++          }
++        }
++        a=heights[y][x];
++        if(y+1<TERRAIN_SIZE) {
++          b=heights[y+1][x];
++          if(b) {
++            if(a>b+1) heights[y][x]=b+1;
++            else if(b>a+1) heights[y+1][x]=a+1;
++          }
++        }
++      }
++}
++
++/* Fair, immediate food for both colonies. The world generator already
++   flattens a 3x3 area around each nest to dry, walkable terrain. Add
++   exactly two starter berries next to each nest AFTER random scatter:
++   black east+north, red west+south (rotationally symmetric). These
++   positions are one legal ant move from the nest, and this function
++   is never called when loading an existing save. No RNG draws, extra
++   simulation ticks, new RAM, or cross-link divergence. */
++void terrain_seed_nest_food(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE],
++                            uint8_t berries[TERRAIN_SIZE][TERRAIN_SIZE],
++                            const uint8_t nx[2], const uint8_t ny[2]) BANKED {
++  uint8_t t,x,y;
++  for (t=0;t<2;t++) {
++    x=nx[t]; y=ny[t];
++    if (x<TERRAIN_SIZE && y<TERRAIN_SIZE) {
++      if (t==0) {
++        if (x+1u<TERRAIN_SIZE && heights[y][x+1u]) berries[y][x+1u]=1;
++        if (y>0 && heights[y-1u][x]) berries[y-1u][x]=1;
++      } else {
++        if (x>0 && heights[y][x-1u]) berries[y][x-1u]=1;
++        if (y+1u<TERRAIN_SIZE && heights[y+1u][x]) berries[y+1u][x]=1;
++      }
++    }
++  }
++}
++
++/* A cell's appearance is derived from the actual terrain heights, NOT
++   from a random overlay. Zero means the regular material tile; 1-4 are
++   water against land (N,S,W,E), 5-8 are raised rock against lower ground.
++   A single directional crest/foam tile is chosen with N>S>W>E priority
++   at corners, so the visual never claims a passage where one does not
++   exist. Physical heights and ant collisions are never changed.
++   Only read-only neighbor checks; no buffers, allocations or RNG.
++   Runs in ROM3 to keep the dangerously full fixed ROM bank small. */
++uint8_t terrain_edge_pick(uint8_t heights[32][32],
++                          uint8_t x, uint8_t y) BANKED {
++  uint8_t h;
++  if(x >= 32 || y >= 32) return 0;
++  h = heights[y][x];
++  if(h != 0 && h != 3) return 0;
++  if(h == 0) {
++    if(y && heights[y-1u][x]) return 1;
++    if(y < 31u && heights[y+1u][x]) return 2;
++    if(x && heights[y][x-1u]) return 3;
++    if(x < 31u && heights[y][x+1u]) return 4;
++  } else {
++    if(y && heights[y-1u][x] < 3u) return 5;
++    if(y < 31u && heights[y+1u][x] < 3u) return 6;
++    if(x && heights[y][x-1u] < 3u) return 7;
++    if(x < 31u && heights[y][x+1u] < 3u) return 8;
++  }
++  return 0;
++}
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -1,64 +1,65 @@
+-GBDK_HOME ?= /opt/gbdk
+-LCC = $(GBDK_HOME)/bin/lcc
+-LCCFLAGS ?=
+-# Never permit the GBDK banked-call trampoline (_HOME) to spill into
+-# switchable ROM1. The old 32KB monolithic layout placed _HOME at 0x7C3D:
+-# BANKED calls switched away the trampoline mid-call and shut down the LCD.
+-# GBDK CRT0 uses ROM 0x150..0x1FF for its actual startup code,
+-# not merely the 0x100..0x14F Nintendo header. Never put _HOME there.
+-# Rectangular window uploads link GBDK's tile-copy helpers in HOME.
+-# Starting fixed CODE at 0x04E0 leaves 142 bytes after HOME ends at
+-# 0x0452. CI checks this reserve and the upper fixed-code boundary.
+-BANKFIX = -Wl-b_HOME=0x0200 -Wl-b_CODE=0x04E0
+-all: build/empire-ants.gbc
+-build/empire-ants.gbc: Makefile $(wildcard src/*.c) $(wildcard src/*.h)
+-	mkdir -p build
+-	$(LCC) $(LCCFLAGS) $(BANKFIX) -Wf--opt-code-size -Wl-m -Wl-j -Wm-yc -Wm-yt0x1B -Wm-ya1 -Wm-yo4 -Wm-yn"EMPIRE-ANTS" -o $@ src/*.c
+-clean:
+-	rm -rf build
+-
+-HOSTCC ?= cc
+-.PHONY: test
+-test:
+-	mkdir -p build
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_terrain_food.c -o build/test_terrain_food
+-	./build/test_terrain_food
+-	python3 tools/test_colony_hatching.py
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic -DEYE_UI_HOST_TEST tools/test_eye_navigation.c src/eye_ui.c src/eye_steps.c -o build/test_eye_navigation
+-	./build/test_eye_navigation
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_occupancy.c -o build/test_eye_occupancy
+-	./build/test_eye_occupancy
+-	python3 tools/test_eye_occupancy_integration.py
+-	python3 tools/test_eye_column_packing.py
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_ui.c src/eye_steps.c -o build/test_eye_ui
+-	./build/test_eye_ui
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_help_paging.c -o build/test_help_paging
+-	./build/test_help_paging
+-	python3 tools/test_title_help_wiring.py
+-	python3 tools/test_help_text.py
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_terrain_build.c -o build/test_terrain_build
+-	./build/test_terrain_build
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_sprite_logic.c -o build/test_sprite_logic
+-	./build/test_sprite_logic
+-	python3 tools/test_sprite_wiring.py
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_surface_detail.c -o build/test_eye_surface_detail
+-	./build/test_eye_surface_detail
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_route.c -o build/test_colony_route
+-	./build/test_colony_route
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_defense.c -o build/test_colony_defense
+-	./build/test_colony_defense
+-	python3 tools/test_colony_defense_source.py
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_cursor.c -o build/test_colony_cursor
+-	./build/test_colony_cursor
+-	python3 tools/test_colony_cursor_wiring.py
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_milestones.c -o build/test_colony_milestones
+-	./build/test_colony_milestones
+-	python3 tools/test_colony_route_source.py
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_results_calc.c -o build/test_results_calc
+-	./build/test_results_calc
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_perk_labels.c -o build/test_perk_labels
+-	./build/test_perk_labels
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_rules_calc.c -o build/test_rules_calc
+-	./build/test_rules_calc
+-	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_palette_fade.c -o build/test_palette_fade
+-	./build/test_palette_fade
++GBDK_HOME ?= /opt/gbdk
++LCC = $(GBDK_HOME)/bin/lcc
++LCCFLAGS ?=
++# Never permit the GBDK banked-call trampoline (_HOME) to spill into
++# switchable ROM1. The old 32KB monolithic layout placed _HOME at 0x7C3D:
++# BANKED calls switched away the trampoline mid-call and shut down the LCD.
++# GBDK CRT0 uses ROM 0x150..0x1FF for its actual startup code,
++# not merely the 0x100..0x14F Nintendo header. Never put _HOME there.
++# Rectangular window uploads link GBDK's tile-copy helpers in HOME.
++# Starting fixed CODE at 0x04E0 leaves 142 bytes after HOME ends at
++# 0x0452. CI checks this reserve and the upper fixed-code boundary.
++BANKFIX = -Wl-b_HOME=0x0200 -Wl-b_CODE=0x04E0
++all: build/empire-ants.gbc
++build/empire-ants.gbc: Makefile $(wildcard src/*.c) $(wildcard src/*.h)
++	mkdir -p build
++	$(LCC) $(LCCFLAGS) $(BANKFIX) -Wf--opt-code-size -Wl-m -Wl-j -Wm-yc -Wm-yt0x1B -Wm-ya1 -Wm-yo4 -Wm-yn"EMPIRE-ANTS" -o $@ src/*.c
++clean:
++	rm -rf build
++
++HOSTCC ?= cc
++.PHONY: test
++test:
++	mkdir -p build
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_terrain_food.c -o build/test_terrain_food
++	./build/test_terrain_food
++	python3 tools/test_colony_hatching.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic -DEYE_UI_HOST_TEST tools/test_eye_navigation.c src/eye_ui.c src/eye_steps.c -o build/test_eye_navigation
++	./build/test_eye_navigation
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_occupancy.c -o build/test_eye_occupancy
++	./build/test_eye_occupancy
++	python3 tools/test_eye_occupancy_integration.py
++	python3 tools/test_eye_column_packing.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_ui.c src/eye_steps.c -o build/test_eye_ui
++	./build/test_eye_ui
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_help_paging.c -o build/test_help_paging
++	./build/test_help_paging
++	python3 tools/test_title_help_wiring.py
++	python3 tools/test_help_text.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_terrain_build.c -o build/test_terrain_build
++	./build/test_terrain_build
++	python3 tools/test_worldgen_workload.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_sprite_logic.c -o build/test_sprite_logic
++	./build/test_sprite_logic
++	python3 tools/test_sprite_wiring.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_surface_detail.c -o build/test_eye_surface_detail
++	./build/test_eye_surface_detail
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_route.c -o build/test_colony_route
++	./build/test_colony_route
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_defense.c -o build/test_colony_defense
++	./build/test_colony_defense
++	python3 tools/test_colony_defense_source.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_cursor.c -o build/test_colony_cursor
++	./build/test_colony_cursor
++	python3 tools/test_colony_cursor_wiring.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_colony_milestones.c -o build/test_colony_milestones
++	./build/test_colony_milestones
++	python3 tools/test_colony_route_source.py
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_results_calc.c -o build/test_results_calc
++	./build/test_results_calc
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_perk_labels.c -o build/test_perk_labels
++	./build/test_perk_labels
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_rules_calc.c -o build/test_rules_calc
++	./build/test_rules_calc
++	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_palette_fade.c -o build/test_palette_fade
++	./build/test_palette_fade
+diff --git a/tools/test_worldgen_workload.py b/tools/test_worldgen_workload.py
+new file mode 100644
+--- /dev/null
++++ b/tools/test_worldgen_workload.py
+@@ -0,0 +1,72 @@
++#!/usr/bin/env python3
++"""Compile shipping world-generation code against its frozen previous
++implementation. Compare exact output and count actual cell visits.
++Counters exist only in this host fixture, never in the cartridge."""
++from pathlib import Path
++import os, re, shlex, subprocess, tempfile
++root = Path(__file__).resolve().parents[1]
++source = (root / "src/terrain_build.c").read_text()
++match = re.search(r"void terrain_smooth\([\s\S]*?\n\}", source)
++assert match, "shipping function missing"
++actual = match.group()
++assert actual.count("for(x=0;x<TERRAIN_SIZE;x++) {") == 1
++actual = actual.replace("for(x=0;x<TERRAIN_SIZE;x++) {", "for(x=0;x<TERRAIN_SIZE;x++) { ++visits;")
++
++preamble = r"""
++#include <stdint.h>
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++#define FOOD_PATCH_LIMIT 16u
++#define TERRAIN_SIZE 32
++#define BANKED
++static unsigned long visits;
++static uint32_t seed=0x23ef568a;
++static uint32_t rng(void){ seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed; }
++"""
++reference = r"""
++void previous(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE]) BANKED {
++  uint8_t pass,x,y,a,b;
++  for(pass=0;pass<3;pass++)
++    for(y=0;y<TERRAIN_SIZE;y++)
++      for(x=0;x<TERRAIN_SIZE;x++) {
++        a=heights[y][x];
++        if(!a) continue;
++        if(x+1<TERRAIN_SIZE) {
++          b=heights[y][x+1];
++          if(b) {
++            if(a>b+1) heights[y][x]=b+1;
++            else if(b>a+1) heights[y][x+1]=a+1;
++          }
++        }
++        a=heights[y][x];
++        if(y+1<TERRAIN_SIZE) {
++          b=heights[y+1][x];
++          if(b) {
++            if(a>b+1) heights[y][x]=b+1;
++            else if(b>a+1) heights[y+1][x]=a+1;
++          }
++        }
++      }
++}
++"""
++cases = r"""
++int main(void){static uint8_t a[32][32],b[32][32];unsigned n=0;
++ for(unsigned k=0;k<4096;k++){
++  memset(a,0,sizeof a);
++  if(k<256){a[0][0]=k&3;a[0][1]=(k>>2)&3;a[1][0]=(k>>4)&3;a[1][1]=(k>>6)&3;}
++  else for(unsigned y=0;y<32;y++)for(unsigned x=0;x<32;x++)a[y][x]=(uint8_t)(rng()&3);
++  memcpy(b,a,sizeof a);previous(a);visits=0;terrain_smooth(b);assert(!memcmp(a,b,sizeof a));++n;
++ }
++ memset(b,1,sizeof b);b[15][15]=3;visits=0;terrain_smooth(b);printf("GBC terrain cell visits: %lu\n",visits);assert(visits==1024);
++ printf("GBC byte-identical terrain: %u maps\n",n);return 0;
++}
++"""
++with tempfile.TemporaryDirectory() as tmp:
++    source_file = Path(tmp) / "worldgen.c"
++    exe = Path(tmp) / "worldgen"
++    source_file.write_text(preamble + reference + actual + "\n" + cases)
++    subprocess.run(shlex.split(os.environ.get("HOSTCC", "cc")) +
++                   ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",
++                    str(source_file), "-o", str(exe)], check=True)
++    subprocess.run([str(exe)], check=True)
+diff --git a/docs/verification/2026-12-02-worldgen-throughput.md b/docs/verification/2026-12-02-worldgen-throughput.md
+new file mode 100644
+--- /dev/null
++++ b/docs/verification/2026-12-02-worldgen-throughput.md
+@@ -0,0 +1,7 @@
++# World generation throughput — GBC
++
++Baseline: `0ef0482923c3eccc0fd49700b1ea88848fad9746`. This pass is limited to deterministic world initialization; no mission, artwork, save data, control, RNG or multiplayer rule change.
++
++For newly generated heights 0..3, only dry 1/3 neighbors require smoothing. Every correction changes 3 to 2, which cannot introduce a new forbidden edge. The first complete right/down scan thus produces exactly the original three-pass result. The original and candidate routines were compiled in a focused native harness: 4,096 maps matched byte for byte. Cell visits fell from 3,072 to 1,024 per generated map. Existing saves bypass terrain generation.
++
++The native fixture deliberately reproduces the old work count before validating the new output. These are operation counts, not physical hardware FPS or elapsed time. All existing regression and emulator checks remain mandatory. Hosted preflight applies the candidate patch and verifies its complete git tree before building and running the existing test suite. Production source is published to main only after those preflight checks pass.
