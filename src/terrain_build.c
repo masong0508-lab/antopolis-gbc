@@ -26,8 +26,10 @@ void terrain_bump(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE],
    Water is intentionally unchanged; actual terraforming and sharp
    player-built escarpments remain possible during gameplay. */
 void terrain_smooth(uint8_t heights[TERRAIN_SIZE][TERRAIN_SIZE]) BANKED {
-  uint8_t pass,x,y,a,b;
-  for(pass=0;pass<3;pass++)
+  uint8_t x,y,a,b;
+  /* Generation only supplies 0..3. The sole forbidden dry edge is
+     1 beside 3; reducing a 3 to 2 cannot create another forbidden
+     edge. One complete right/down sweep therefore equals three. */
     for(y=0;y<TERRAIN_SIZE;y++)
       for(x=0;x<TERRAIN_SIZE;x++) {
         a=heights[y][x];
