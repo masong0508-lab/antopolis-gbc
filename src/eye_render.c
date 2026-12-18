@@ -92,6 +92,13 @@ static const uint8_t EYE_LIMBS[8]={0x81,0x42,0x81,0x24,0x81,0x42,0x81,0x42};
 /* Same five palettes, with each class's two untextured 2bpp bytes
    already expanded. 80 extra ROM bytes replace two per-pixel decisions.
    The texture, sky, ant outline and antenna overlays still run below. */
+// Reusable 8x8 sky materials in native 2bpp, not camera snapshots.
+// Mixed terrain/sky always uses the live per-pixel packing below.
+static const uint8_t EYE_SKY_TILES[3][16] = {
+  {0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0xAA,0, 0xAA,0},
+  {0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0xAA, 0xFF,0xAA},
+  {0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF}
+};
 static const uint8_t PMAP[5][32] = {
   {0,0,255,0,0,255,255,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
   {0,0,0,255,255,255,255,255,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
@@ -242,6 +249,12 @@ void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED {
     }
     p = (m & 2) ? 2 : (m & 4) ? 3 : (m & 1) ? 1 : 0;
     if (p == 0 && r < 3 && row[7] == 0) p = 4;
+    if (p == 4 && !(row[0] | row[1] | row[2] | row[3] | row[4] | row[5] | row[6])) {
+      const uint8_t *baked = EYE_SKY_TILES[r];
+      for (k = 16u; k; --k) *t++ = *baked++;
+      *attrs++ = 15u; // VRAM bank 1, sky palette 7.
+      continue;
+    }
     palette = PMAP[p];
     for (k = 0; k < 8u; ++k) {
       const uint8_t *plane;

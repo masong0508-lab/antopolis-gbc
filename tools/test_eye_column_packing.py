@@ -23,7 +23,7 @@ fixture=r"""
 #define BANKED
 static uint8_t cls[96], tcol[192];
 """
-tables="".join(grab(r"static const uint8_t "+n+r"\[[^;]*?;") for n in ("EYE_GRAIN","EYE_BODY","EYE_LIMBS","PMAP"))
+tables="".join(grab(r"static const uint8_t "+n+r"\[[^;]*?;") for n in ("EYE_GRAIN","EYE_BODY","EYE_LIMBS","PMAP","EYE_SKY_TILES"))
 span=grab(r"static void eye_fill_span\([^)]*\) \{.*?\n\}")
 pack=grab(r"void eye_pack_column\([^)]*\) BANKED \{.*?\n\}")
 reference=r"""
@@ -138,6 +138,20 @@ int main(void){
       eye_pack_column((uint8_t)c,scratch);
       assert(!memcmp(tcol,expected,sizeof expected));
       assert(!memcmp(old,scratch,sizeof scratch));++cases;
+    }
+  }
+  // Mutate every pixel in every baked row and restore it in the same
+  // repeated column. Non-sky classes must be packed live, without stale tiles.
+  memset(cls,0,sizeof cls);
+  for(unsigned pos=0;pos<24;pos++)for(unsigned v=1;v<=10;v++)for(unsigned c=0;c<20;c++){
+    cls[pos]=(uint8_t)v;
+    for(unsigned edit=0;edit<2;edit++){
+      original_pack((uint8_t)c,old);memcpy(expected,tcol,sizeof expected);
+      memset(tcol,0xAD,sizeof tcol);
+      eye_pack_column((uint8_t)c,scratch);
+      assert(!memcmp(tcol,expected,sizeof expected));
+      assert(!memcmp(old,scratch,sizeof scratch));++cases;
+      cls[pos]=0;
     }
   }
   printf("GBC banked packing: %u identical columns, 4753 span bounds PASS\n",cases);
