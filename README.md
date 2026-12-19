@@ -1,3 +1,29 @@
+## Pick a map on the title: six hand-made maps (GBC)
+
+Tap **SELECT** on the title screen to change the map shown on the new
+`SEL MAP:` line: RANDOM (the old random world), THE MOAT, TWIN ISLES,
+THE MAZE, HOURGLASS, THE SPIRAL and POND HOP. These are the same 32x32 maps
+as the Game Boy Advance version (`tools/make_hand_maps.py` writes
+`src/hand_maps.c`, about 2 KB of ROM bank 2). The map changes when SELECT is
+let go, so holding SELECT and pressing START for sandbox keeps the map you
+see. The guided tutorial always uses a random world.
+
+- **Saves:** a game on a hand-made map saves with its own first byte
+  (0xB1 to 0xB6 in place of 0xA7). The rest of the save is unchanged, old
+  saves still load, and continuing puts both nests back where that map has
+  them (THE SPIRAL's red queen sits in the middle).
+- **2 players:** SAME GB uses the map on the title. On LINK CABLE the GB
+  that presses START sends its map with the seed and level. The greeting
+  bytes changed (0x5F/0xA4), so both GBCs need this build.
+- **Checks:** `tools/test_hand_maps.py` (in `make test`) rebuilds the data,
+  unpacks every map natively and checks each has a walkable route between
+  the nests and at least three reachable berry squares.
+  `tools/gbc_hand_map_smoke.py` (CI) picks THE SPIRAL on the title, plays,
+  saves, quits, continues and checks heights, nests and berries, then
+  checks that SELECT+START sandbox keeps the chosen map.
+- Fixed bank: 407 bytes free (682 before); HOME reserve unchanged. The map
+  choice is not remembered after power-off. Hardware not tested.
+
 ## Faster ANT EYE column packing (GBC)
 
 `eye_pack_column` (ROM bank 3) now handles the 12 tile rows of a view column

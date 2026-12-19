@@ -88,6 +88,11 @@ static const int8_t DY[4] = {0, 0, 1, -1};
 // switchable ROM3. Two calls per normal match at most (new game/perk).
 static const char *const DNAME[3] = {"EASY  ", "NORMAL", "HARD  "};
 static uint8_t diff, gdiff;                    // chosen difficulty and active difficulty
+uint8_t mapsel, gmap;                           // title MAP choice and the map in play (0 random, 1.. hand-made)
+static char mapname[11];                        // RAM copy of a map name from bank 2
+void hand_map_name(uint8_t m, char *out) BANKED;
+void hand_map_load(uint8_t m, uint8_t terrain, uint8_t hgt[32][32],
+                   uint8_t food[32][32], uint8_t nx[2], uint8_t ny[2]) BANKED;
 static uint8_t trk, drn, hcost[2], thr[2], qmax[2], fcost, mana_start;
 // Perks remain the same six persistent bits and use identical save data.
 static uint8_t perk, pend, pa, pb;
@@ -573,6 +578,7 @@ static void count(uint8_t *c) {
 #define SAV_AT 64
 #define CFG_MAGIC 0xC5
 #define SAVE_MAGIC 0xA7   // bumped: the ant list shrank (50 slots), old saves are ignored
+#define SAVE_MAP_MAGIC 0xB0 // 0xB1..0xB6: same layout, played on hand-made map 1..6 (nests come from the map)
 typedef ResultsRecord Rec;  // unchanged SRAM bytes: wins/losses, fastest time, highest score
 void terrain_food_normalize(uint8_t heights[32][32], uint8_t berries[32][32]) BANKED;
 static Rec rec;
@@ -608,7 +614,7 @@ static void cfg_load(void) {
 static void save_game(void) {
   uint8_t i, x, y, b, k;
   sram_open(SAV_AT);
-  sw(SAVE_MAGIC); sw(gdiff); sw(norec | (sandbox << 1) | (perk << 2));
+  sw(gmap ? (uint8_t)(SAVE_MAP_MAGIC + gmap) : SAVE_MAGIC); sw(gdiff); sw(norec | (sandbox << 1) | (perk << 2));
   sw(stock[0]); sw(stock[1]); sw(qhp[0]); sw(qhp[1]); sw(hatched[0]); sw(hatched[1]);
   sw(cx); sw(cy); sw(mana); sw(appr); sw(tk);
   sw((uint8_t)etk); sw((uint8_t)(etk >> 8)); sw((uint8_t)gt); sw((uint8_t)(gt >> 8));
@@ -627,7 +633,8 @@ static void save_game(void) {
 static uint8_t save_scan(uint8_t apply) {
   uint8_t i, x, y, b, k, ok;
   sram_open(SAV_AT);
-  ok = (sr() == SAVE_MAGIC);
+  b = sr(); ok = (b == SAVE_MAGIC) || (b > SAVE_MAP_MAGIC && b <= SAVE_MAP_MAGIC + 6u);
+  if (apply) gmap = b == SAVE_MAGIC ? 0 : (uint8_t)(b - SAVE_MAP_MAGIC);
   // The checksum alone cannot prove a position is in the 32x32 world.
   // Reject a valid-checksum but invalid save BEFORE the caller loads it.
   b = sr(); if (b > 2u) ok = 0; if (apply) gdiff = b;
@@ -909,7 +916,12 @@ static void newgame(uint8_t load) {
   if (mp) { hcost[1] = hcost[0]; thr[1] = thr[0]; qmax[1] = qmax[0]; }   // versus: both colonies play by the same rules
   nestx[0] = 4;  nesty[0] = 26; nestx[1] = 27; nesty[1] = 5;
   for (y = 0; y < H; y++) for (x = 0; x < W; x++) ph[y][x] = 0;
+  if (!ok) gmap = tutor ? 0 : mapsel;            // lessons always use a random world
+  if (gmap) {                                    // hand-made map: its nests, and (new game) its land and berries
+    disable_interrupts(); hand_map_load(gmap, !ok, hgt, food, nestx, nesty); enable_interrupts();
+  }
   if (!ok) {
+    if (!gmap) {
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) { hgt[y][x] = 1; food[y][x] = 0; }
     for (k = 0; k < 28; k++) { x = rand() & (W - 1); y = rand() & (H - 1); disable_interrupts(); terrain_bump(hgt,x,y,2,1); enable_interrupts(); hgt[y][x] = 3; }
     for (k = 0; k < 9; k++) {
@@ -925,6 +937,7 @@ static void newgame(uint8_t load) {
     terrain_smooth(hgt);
     enable_interrupts();
     for (k = 0; k < 36; k++) { x = rand() & (W - 1); y = rand() & (H - 1); if (hgt[y][x] && !is_nest(x, y)) food[y][x] = 1; }
+    }
     // Guaranteed food on one-step walkable terrain near both queens; world
     // symmetry and RNG order stay identical for local and linked play.
     // Saves bypass this entire branch, preserving old-world food placement.
@@ -1117,6 +1130,13 @@ static void title_fade(uint8_t from, uint8_t to) {     // 4 frames per brightnes
   }
 }
 static void diff_draw(void) { put_str(7, 7, DNAME[diff]); }
+static void map_draw(void) {
+  uint8_t i;
+  disable_interrupts(); hand_map_name(mapsel, mapname); enable_interrupts();
+  put_str(0, 14, "SEL MAP:");
+  for (i = 0; i < 10 && mapname[i]; i++) put_char(9 + i, 14, mapname[i]);
+  for (; i < 11; i++) put_char(9 + i, 14, ' ');
+}
 static void title_paint(void) {
   win_clear();
   title_scene();
@@ -1136,6 +1156,8 @@ static void title_paint(void) {
   put_str(0, 11, "A:TUTORIAL DOWN:VS");
   put_str(1, 12, "SEL START: SANDBOX");
   put_str(0, 13, "GOAL: FEED YOUR ANTS");
+  attr(0, 14, 20, 5);                  // the control strip reaches one row lower for the MAP choice
+  map_draw();
 }
 // Records: wins, losses, fastest win and best score for each level. Hold SELECT + B for 2 s to erase them. START / A goes back.
 static void records_draw(void) {
@@ -1175,8 +1197,8 @@ static void records_screen(void) {
 // ---------- 2 PLAYERS ----------
 // Only matching multiplayer revisions should handshake. The distinct pair of
 // greeting bytes rejects older ROMs before either side applies a foreign seed.
-#define LINK_HELLO 0x5E
-#define LINK_ACK   0xA3
+#define LINK_HELLO 0x5F   // 0x5E/0xA3 before the MAP choice was shared over the cable
+#define LINK_ACK   0xA4
 // LINK CABLE: the GBs swap their joypad bytes every frame and run the same game in lockstep (same seed, same rules).
 // Swap one byte with the other GB. The GB that pressed START clocks (master); the other waits on its clock and
 // never sends 0xFF, so 0xFF means "not ready yet". lkl = 1 when nothing came back for ~3 s.
@@ -1222,7 +1244,7 @@ static uint8_t vs_menu(void) {                     // returns 1 to start a versu
     lkl = 0;
     if (mp == 2 && !(SC_REG & 0x80)) {            // stay ready on the other GB's clock
       if (SB_REG == LINK_HELLO) {                        // it pressed START: take its seed and level
-        me = 1; seed = lk(0); seed |= (uint16_t)lk(0) << 8; diff = lk(0); go = !lkl;
+        me = 1; seed = lk(0); seed |= (uint16_t)lk(0) << 8; diff = lk(0); mapsel = lk(0); go = !lkl;
         if (!go) put_line(12, "LINK LOST");
       } else { SB_REG = LINK_ACK; SC_REG = 0x80; }
     }
@@ -1230,12 +1252,13 @@ static uint8_t vs_menu(void) {                     // returns 1 to start a versu
       if (mp == 1) go = 1;
       else {
         SC_REG = 0; me = 0; r = lk(LINK_HELLO);
-        if (!lkl && r == LINK_ACK) { lk(seed); lk(seed >> 8); lk(diff); go = !lkl; }
+        if (!lkl && r == LINK_ACK) { lk(seed); lk(seed >> 8); lk(diff); lk(mapsel); go = !lkl; }
         if (!go) put_line(12, "NO LINK! TRY AGAIN");
       }
     }
   }
   if (diff > 2) diff = 1;
+  if (mapsel > 6) mapsel = 0;
   SC_REG = 0; DISPLAY_OFF; waitpadup();
   return go;
 }
@@ -1259,10 +1282,17 @@ static void title(void) {
   title_fade(0, 8);
   prev = joypad();
   for (;;) {
-    k = joypad(); p = k & ~prev; prev = k;
+    k = joypad(); p = k & ~prev;
+    // Tap SELECT: next map. It changes on release, so holding SELECT
+    // for START (sandbox) never changes the map.
+    if (prev & ~k & J_SELECT) { mapsel = mapsel >= 6u ? 0 : (uint8_t)(mapsel + 1u); map_draw(); }
+    prev = k;
     if (k & (J_START | J_A)) break;
     if ((p & J_UP) && hassave) { loadreq = 1; k = J_START; break; }       // UP: continue the saved game
     if (p & (J_LEFT | J_RIGHT)) { diff = (p & J_RIGHT) ? (diff == 2 ? 0 : diff + 1) : (diff ? diff - 1 : 2); diff_draw(); }
+    // Tap SELECT: next map. It changes on release, so holding SELECT
+    // for START (sandbox) never changes the map.
+
     if (p & (J_B | J_DOWN)) {
       if ((p & J_DOWN) && vs_menu()) { k = J_START; break; }
       if (p & J_B) records_screen();
