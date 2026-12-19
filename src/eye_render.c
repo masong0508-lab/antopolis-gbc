@@ -256,27 +256,51 @@ void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED {
       continue;
     }
     palette = PMAP[p];
-    for (k = 0; k < 8u; ++k) {
-      const uint8_t *plane;
-      v = row[k]; plane = palette + (uint8_t)(v << 1);
-      lo = plane[0];
-      hi = plane[1];
-      if (p == 4 && v == 0) {
-        lo = r >= 1 ? 0xFFu : (k >= 6 ? 0xAAu : 0);
-        hi = r >= 2 ? 0xFFu : (r == 1 && k >= 6 ? 0xAAu : 0);
+    /* One loop per palette class, so each pixel tests only what can apply
+       to it (tools/test_eye_column_packing.py compares every byte with the
+       original single loop). Ground and water: grain on pixels 0 and 4. */
+    if (p < 2) {
+      const uint8_t g0 = EYE_GRAIN[(uint8_t)(c + r) & 7u], g4 = EYE_GRAIN[(uint8_t)(c + r + 4u) & 7u];
+      for (k = 0; k < 8u; ++k) {
+        const uint8_t *plane;
+        v = row[k]; plane = palette + (uint8_t)(v << 1);
+        lo = plane[0];
+        hi = plane[1];
+        if (!(k & 3u)) {
+          uint8_t bit = k ? g4 : g0;
+          if (v == 2) lo |= bit;
+          else if (v == 1) { lo &= (uint8_t)~bit; hi |= bit; }
+          else if (v == 3 || v == 4) lo &= (uint8_t)~bit;
+        }
+        if (r >= 9) { uint8_t ant_mask = *antennae++; lo |= ant_mask; hi |= ant_mask; }
+        *t++ = lo; *t++ = hi;
       }
-      if (p == 2 && (v == 5 || v == 6 || v == 9 || v == 10)) {
-        uint8_t mask = (v >= 9) ? EYE_LIMBS[k] : EYE_BODY[k];
-        lo &= mask; hi &= mask;
+    } else if (p == 2) {                              // ants and food: body and leg masks
+      for (k = 0; k < 8u; ++k) {
+        const uint8_t *plane;
+        v = row[k]; plane = palette + (uint8_t)(v << 1);
+        lo = plane[0];
+        hi = plane[1];
+        if (v == 5 || v == 6 || v == 9 || v == 10) {
+          uint8_t mask = (v >= 9) ? EYE_LIMBS[k] : EYE_BODY[k];
+          lo &= mask; hi &= mask;
+        }
+        if (r >= 9) { uint8_t ant_mask = *antennae++; lo |= ant_mask; hi |= ant_mask; }
+        *t++ = lo; *t++ = hi;
       }
-      if (p < 2 && (k & 3u) == 0) {
-        uint8_t bit = EYE_GRAIN[(c + r + k) & 7u];
-        if (v == 2) lo |= bit;
-        else if (v == 1) { lo &= (uint8_t)~bit; hi |= bit; }
-        else if (v == 3 || v == 4) lo &= (uint8_t)~bit;
+    } else {                                           // scent (3) and the sky edge (4)
+      for (k = 0; k < 8u; ++k) {
+        const uint8_t *plane;
+        v = row[k]; plane = palette + (uint8_t)(v << 1);
+        lo = plane[0];
+        hi = plane[1];
+        if (p == 4 && v == 0) {
+          lo = r >= 1 ? 0xFFu : (k >= 6 ? 0xAAu : 0);
+          hi = r >= 2 ? 0xFFu : (r == 1 && k >= 6 ? 0xAAu : 0);
+        }
+        if (r >= 9) { uint8_t ant_mask = *antennae++; lo |= ant_mask; hi |= ant_mask; }
+        *t++ = lo; *t++ = hi;
       }
-      if (r >= 9) { uint8_t ant_mask = *antennae++; lo |= ant_mask; hi |= ant_mask; }
-      *t++ = lo; *t++ = hi;
     }
     *attrs++ = (uint8_t)(8 | (3 + p));
   }

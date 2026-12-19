@@ -1,3 +1,18 @@
+## Faster ANT EYE column packing (GBC)
+
+`eye_pack_column` (ROM bank 3) now handles the 12 tile rows of a view column
+in three short loops (ground grain rows, body and limb rows, then the sky and
+far rows) instead of one loop that tested every case on every pixel. The
+packed tiles are byte-for-byte the same: `tools/test_eye_column_packing.py`
+compares 44,960 columns against the old formula.
+
+In PyBoy, a full ANT EYE redraw after a turn now takes 31-38 frames (39 with
+double speed alone, 69 before both) and a step 30-31 frames. ROM bank 3 has
+about 200 bytes left. The in-sweep input check now injects joypad levels per
+`joypad()` call, because a sweep slice is only about 3 frames long and
+frame-sized presses could not place two A presses inside one slice.
+Hardware FPS was not measured.
+
 ## Game Boy Color double speed (GBC)
 
 On a Game Boy Color the cartridge now switches the CPU to double speed

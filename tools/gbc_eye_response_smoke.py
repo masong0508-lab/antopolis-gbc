@@ -88,6 +88,21 @@ class Trace:
             if address is not None:
                 bank = address >> 16 or int(address >= 0x4000)
                 cart.pyboy.hook_register(bank, address & 0xffff, self.hook, name)
+        # Optional injected joypad levels, one per joypad() call, applied at
+        # the routine's final RET. Frame-sized presses cannot place two
+        # rises inside one ~3-frame CGB double-speed sweep slice reliably.
+        self.arm = None
+        self.inject = []
+        joypad = self.symbols.get("_joypad")
+        if joypad is not None:
+            rom = cart.pyboy.memory
+            ret = next(a for a in range(joypad, joypad + 48) if rom[0, a] == 0xC9)
+            cart.pyboy.hook_register(0, ret, self.joypad_ret, None)
+
+    def joypad_ret(self, _):
+        if self.inject:
+            regs = self.cart.pyboy.register_file
+            regs.A = regs.A | self.inject.pop(0)
 
     def hook(self, name):
         if name == "view_col":
@@ -95,6 +110,10 @@ class Trace:
             # and caller return address (six bytes) before these five args.
             args = self.cart.pyboy.register_file.SP + 6
             self.rays.append(tuple(self.cart.pyboy.memory[args:args + 5]))
+            if self.arm is not None and self.rays[-1][0] % 2 == 0:
+                # First column of a two-column input slice: queue levels for
+                # its six samples (rise, release, rise, then held).
+                self.inject, self.arm = self.arm, None
         elif name == "eye_ui_ahead":
             self.heading_at_ray.append(len(self.rays))
         self.events.append((self.frame, name, self.cart.pyboy.memory[0xff4f] & 1))
@@ -248,8 +267,9 @@ def run(rom, case, out):
                   t.rays == [(c,10,10,1,a) for a in (1,2,3) for c in range(20)])
         elif case == "double-a":
             t.press(["right"], 2, 0)
-            t.press(["a"], 1, 2)      # frame 3; released during frames 4–5
-            t.press(["a"], 2, 180)    # second rise at frame 6 of the same slice
+            t.arm = [0x10, 0x00, 0x10, 0x10, 0x10, 0x10]   # J_A per joypad() call
+            t.tick(180)
+            check("both injected rises were sampled", t.arm is None and not t.inject)
             check("two rises in one slice switch once", cart.cursor() == [20, 20] and
                   len(t.frames("eye_occ_pair")) == 1)
         elif case in SLICE_CASES:
