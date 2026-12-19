@@ -39,6 +39,20 @@ def main():
         want = (yi % 32, yi // 32, ri % 32, ri // 32)
         c.boot_title()
         assert "SEL MAP: RANDOM" in c.row(14), c.row(14)
+        difficulty = c.row(7)
+        def chord(direction):
+            c.pyboy.button_press("select"); c.tick(4)
+            c.press(direction, 5, 6)
+            c.pyboy.button_release("select"); c.tick(8)
+        chord("left")
+        assert "POND HOP" in c.row(14), c.row(14)
+        assert "HOP BETWEEN PONDS" in c.row(15), c.row(15)
+        assert c.row(7) == difficulty
+        chord("right")
+        assert "RANDOM" in c.row(14), c.row(14)
+        assert "A NEW WORLD" in c.row(15), c.row(15)
+        assert c.row(7) == difficulty
+        rep["checks"].append("SELECT plus left/right wraps both ways without changing difficulty or advancing on release")
         for _ in range(5): c.press("select", 3, 6)
         assert "SEL MAP: THE SPIRAL" in c.row(14), c.row(14)
         c.snapshot("01_title_spiral"); rep["checks"].append("SELECT taps walk the map list on the title")
@@ -59,14 +73,26 @@ def main():
         c.press("start", 18, 40)
         c.press("a", 18, 30)
         if "AGAIN" in ''.join(c.row(r) for r in range(14, 18)): c.press("a", 18, 60)
-        assert c.battery()[64] == 0xB5, hex(c.battery()[64])
+        saved = c.battery()
+        assert saved[64] == 0xB5, hex(saved[64])
+        # Live disasters can change the authored heights before saving.
+        # Compare the 2-bit terrain actually saved, not the pristine map.
+        terrain = saved[64 + 18:64 + 18 + 256]
+        saved_hgt = tuple((b >> shift) & 3 for b in terrain for shift in (0, 2, 4, 6))
+
         rep["checks"].append("save marks the hand-made map")
         c.press("b", 18, 40); c.press("b", 18, 350)
         assert "UP:CONTINUE" in c.row(10), c.row(10)
         for _ in range(2): c.press("select", 3, 6)           # title choice moves on; the save keeps its own map
-        c.press("up", 3, 0); c.tick(400)
-        assert nests() == want and mem[gmap] == 5 and world_ok(), (nests(), mem[gmap])
+        c.press("up", 3, 0)
+        for _ in range(400):
+            if mem[0xFF4A] == 128 and tuple(mem[hgt + i] for i in range(1024)) == saved_hgt:
+                break
+            c.tick(1)
+        assert nests() == want and mem[gmap] == 5, (nests(), mem[gmap])
+        assert tuple(mem[hgt + i] for i in range(1024)) == saved_hgt, "continue did not restore saved terrain"
         c.snapshot("03_continued"); rep["checks"].append("continue restores THE SPIRAL nests")
+        c.tick(400)  # finish display setup before driving the pause menu
         c.press("start", 18, 40); c.press("b", 18, 40); c.press("b", 18, 350)
         c.press("select", 3, 6)                                # RANDOM -> THE MOAT
         before = c.row(14)

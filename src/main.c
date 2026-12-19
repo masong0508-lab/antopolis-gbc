@@ -89,8 +89,9 @@ static const int8_t DY[4] = {0, 0, 1, -1};
 static const char *const DNAME[3] = {"EASY  ", "NORMAL", "HARD  "};
 static uint8_t diff, gdiff;                    // chosen difficulty and active difficulty
 uint8_t mapsel, gmap;                           // title MAP choice and the map in play (0 random, 1.. hand-made)
-static char mapname[11];                        // RAM copy of a map name from bank 2
+static char mapname[20];                        // RAM copy of a map name from bank 2
 void hand_map_name(uint8_t m, char *out) BANKED;
+void title_map_brief(uint8_t m, char *out) BANKED;
 void hand_map_load(uint8_t m, uint8_t terrain, uint8_t hgt[32][32],
                    uint8_t food[32][32], uint8_t nx[2], uint8_t ny[2]) BANKED;
 static uint8_t trk, drn, hcost[2], thr[2], qmax[2], fcost, mana_start;
@@ -1136,6 +1137,8 @@ static void map_draw(void) {
   put_str(0, 14, "SEL MAP:");
   for (i = 0; i < 10 && mapname[i]; i++) put_char(9 + i, 14, mapname[i]);
   for (; i < 11; i++) put_char(9 + i, 14, ' ');
+  disable_interrupts(); title_map_brief(mapsel, mapname); enable_interrupts();
+  put_str(0, 15, mapname);
 }
 static void title_paint(void) {
   win_clear();
@@ -1155,7 +1158,8 @@ static void title_paint(void) {
   if (hassave) put_str(1, 10, "UP:CONTINUE B:STATS"); else put_str(5, 10, "B:RECORDS");
   put_str(0, 11, "A:TUTORIAL DOWN:VS");
   put_str(1, 12, "SEL START: SANDBOX");
-  put_str(0, 13, "GOAL: FEED YOUR ANTS");
+  put_str(0, 13, "SEL+LEFT: PREV MAP");
+  attr(0, 13, 20, 5); attr(0, 15, 20, 5);
   attr(0, 14, 20, 5);                  // the control strip reaches one row lower for the MAP choice
   map_draw();
 }
@@ -1264,7 +1268,7 @@ static uint8_t vs_menu(void) {                     // returns 1 to start a versu
 }
 
 static void title(void) {
-  uint8_t k, i, x, y, p, prev;
+  uint8_t k, i, x, y, p, prev, map_nav = 0;
   waitpadup();                         // e.g. START that skipped the boot logo is still held
   DISPLAY_OFF;
   HIDE_SPRITES;
@@ -1283,20 +1287,26 @@ static void title(void) {
   prev = joypad();
   for (;;) {
     k = joypad(); p = k & ~prev;
-    // Tap SELECT: next map. It changes on release, so holding SELECT
-    // for START (sandbox) never changes the map.
-    if (prev & ~k & J_SELECT) { mapsel = mapsel >= 6u ? 0 : (uint8_t)(mapsel + 1u); map_draw(); }
-    prev = k;
     if (k & (J_START | J_A)) break;
-    if ((p & J_UP) && hassave) { loadreq = 1; k = J_START; break; }       // UP: continue the saved game
-    if (p & (J_LEFT | J_RIGHT)) { diff = (p & J_RIGHT) ? (diff == 2 ? 0 : diff + 1) : (diff ? diff - 1 : 2); diff_draw(); }
-    // Tap SELECT: next map. It changes on release, so holding SELECT
-    // for START (sandbox) never changes the map.
+    if ((p & J_UP) && hassave) { loadreq = 1; k = J_START; break; }
+    if ((k & J_SELECT) && (p & (J_LEFT | J_RIGHT))) {
+      map_nav = 1;
+      if (p & J_RIGHT) mapsel = mapsel == 6 ? 0 : mapsel + 1;
+      else mapsel = mapsel ? mapsel - 1 : 6;
+      map_draw();
+    } else if (prev & ~k & J_SELECT) {
+      if (!map_nav) { mapsel = mapsel == 6 ? 0 : mapsel + 1; map_draw(); }
+      map_nav = 0;
+    } else if (p & (J_LEFT | J_RIGHT)) {
+      diff = (p & J_RIGHT) ? (diff == 2 ? 0 : diff + 1) : (diff ? diff - 1 : 2);
+      diff_draw();
+    }
+    prev = k;
 
     if (p & (J_B | J_DOWN)) {
       if ((p & J_DOWN) && vs_menu()) { k = J_START; break; }
       if (p & J_B) records_screen();
-      title_paint(); SHOW_SPRITES; DISPLAY_ON; tblink = 255; prev = joypad();
+      title_paint(); SHOW_SPRITES; DISPLAY_ON; tblink = 255; prev = joypad(); map_nav = (prev & J_SELECT) != 0;
     }
     title_tick();
   }
