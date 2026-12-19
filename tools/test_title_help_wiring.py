@@ -5,7 +5,7 @@ title = source.split("static void title_paint(void)",1)[1].split("static void re
 help_screen = source.split("static void help_open(void)",1)[1].split("static void win_clear(void) {",1)[0]
 game = source.split("if (paused) {",1)[1].split("tt++;",1)[0]
 assert 'put_str(4, 9, "START: PLAY")' in title
-assert 'put_str(0, 13, "SEL+LEFT: PREV MAP")' in title
+assert 'put_str(0, 13, "HOLD SEL: L/R MAPS")' in title
 assert "map_draw(14);" in title
 assert '"A:TUTORIAL DOWN:VS"' in title
 assert '"SEL START: SANDBOX"' in title

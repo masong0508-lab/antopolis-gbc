@@ -89,9 +89,7 @@ static const int8_t DY[4] = {0, 0, 1, -1};
 static const char *const DNAME[3] = {"EASY  ", "NORMAL", "HARD  "};
 static uint8_t diff, gdiff;                    // chosen difficulty and active difficulty
 uint8_t mapsel, gmap;                           // title MAP choice and the map in play (0 random, 1.. hand-made)
-static char mapname[20];                        // RAM copy of a map name from bank 2
-void hand_map_name(uint8_t m, char *out) BANKED;
-void title_map_brief(uint8_t m, char *out) BANKED;
+void title_map_tiles(uint8_t m, uint8_t *out) BANKED;
 void hand_map_load(uint8_t m, uint8_t terrain, uint8_t hgt[32][32],
                    uint8_t food[32][32], uint8_t nx[2], uint8_t ny[2]) BANKED;
 static uint8_t trk, drn, hcost[2], thr[2], qmax[2], fcost, mana_start;
@@ -1118,7 +1116,7 @@ static void title_tick(void) {                    // one title frame
   for (i = 0; i < 5; i++) {                       // 3 black ants march right, 2 red ants march left
     if (!(tfr & 1)) { if (i < 3) { if (++wx[i] >= 168) wx[i] = 0; } else wx[i] = wx[i] ? wx[i] - 1 : 167; }
     set_sprite_tile(i, TW + (((tfr >> 3) + i) & 1));
-    move_sprite(i, wx[i], i < 3 ? 138 : 141);
+    move_sprite(i, wx[i], 152); // Game Boy sprite top is OAM Y minus 16
   }
 }
 static void title_fade(uint8_t from, uint8_t to) {     // 4 frames per brightness step, scenery and music keep running
@@ -1132,13 +1130,10 @@ static void title_fade(uint8_t from, uint8_t to) {     // 4 frames per brightnes
 }
 static void diff_draw(void) { put_str(7, 7, DNAME[diff]); }
 static void map_draw(uint8_t row) {
-  uint8_t i;
-  disable_interrupts(); hand_map_name(mapsel, mapname); enable_interrupts();
-  put_str(0, row, "SEL MAP:");
-  for (i = 0; i < 10 && mapname[i]; i++) put_char(9 + i, row, mapname[i]);
-  for (; i < 11; i++) put_char(9 + i, row, ' ');
-  disable_interrupts(); title_map_brief(mapsel, mapname); enable_interrupts();
-  put_str(0, row + 1, mapname);
+  disable_interrupts(); title_map_tiles(mapsel, tbuf + 360); enable_interrupts();
+  set_win_tiles(0, row, 20, 2, tbuf + 360);
+  // Versus keeps its START/B footer in row 15, directly above the route tip.
+  set_win_tiles(0, 16, 20, 1, tbuf + 400);
 }
 // Return true when SELECT consumed this input instead of changing the level/mode.
 static uint8_t map_input(uint8_t k, uint8_t prev, uint8_t *nav, uint8_t row) {
@@ -1172,9 +1167,9 @@ static void title_paint(void) {
   if (hassave) put_str(1, 10, "UP:CONTINUE B:STATS"); else put_str(5, 10, "B:RECORDS");
   put_str(0, 11, "A:TUTORIAL DOWN:VS");
   put_str(1, 12, "SEL START: SANDBOX");
-  put_str(0, 13, "SEL+LEFT: PREV MAP");
+  put_str(0, 13, "HOLD SEL: L/R MAPS");
   attr(0, 13, 20, 5); attr(0, 15, 20, 5);
-  attr(0, 14, 20, 5);                  // the control strip reaches one row lower for the MAP choice
+  attr(0, 14, 20, 5); attr(0, 16, 20, 5); attr(17, 16, 3, 7);
   map_draw(14);
 }
 // Records: wins, losses, fastest win and best score for each level. Hold SELECT + B for 2 s to erase them. START / A goes back.
@@ -1253,7 +1248,7 @@ static uint8_t vs_menu(void) {                     // returns 1 to start a versu
   put_str(0, 3, "KILL THE OTHER QUEEN");
   put_char(2, 5, '<'); put_char(15, 5, '>'); attr(2, 5, 14, 3);
   put_str(0, 10, DNAME[diff]);
-  map_draw(13);
+  map_draw(13); attr(17, 16, 3, 3);
   put_str(0, 15, "START:PLAY  B:BACK");
   mp = 1; vs_draw();
   DISPLAY_ON; SB_REG = 0;

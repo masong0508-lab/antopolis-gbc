@@ -25,7 +25,7 @@ def main():
         title9=cart.row(9)
         title13=cart.row(13)
         assert "START: PLAY" in title9, ("Normal-play control hidden",title9)
-        assert "PREV MAP" in title13, ("Reverse map shortcut hidden",title13)
+        assert "HOLD SEL: L/R MAPS" in title13, ("Bidirectional map shortcut hidden",title13)
         cart.snapshot("01_title_quickstart")
         report["checks"].append("Normal play and previous-map shortcut visible on title")
         cart.press("start",18,550)

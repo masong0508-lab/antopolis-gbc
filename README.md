@@ -1,3 +1,19 @@
+## BIP 10: scenario cards (GBC)
+
+Solo and Versus now show a terrain description, a map-specific first move,
+and a numbered position across Random plus the six authored maps. For
+example, The Moat recommends raising a crossing, The Spiral calls out its
+sand ramps and Pond Hop suggests joining the islands. Tap **Select** for
+the next map; hold **Select** and press the D-pad left or right to browse
+in either direction without changing difficulty or multiplayer transport.
+The card stays visible on a failed link attempt.
+
+Each card is prepared in switchable ROM 2 using the existing scratch area
+and uploaded in two rectangular VRAM writes. This adds a third line without
+a persistent text buffer or new per-frame work. Gameplay, map geometry, save
+format and serial packets are unchanged. Both units still need compatible
+link-enabled builds; physical cable timing has not been tested.
+
 ## Pick a map on the title: six hand-made maps (GBC)
 
 Tap **SELECT** on the title screen to change the map shown on the new

@@ -57,6 +57,8 @@ jobs:
         run: python3 -u tools/gbc_hand_map_smoke.py build/empire-ants.gbc --out build/hand-maps
       - name: Browse and start authored maps in the versus lobby
         run: python3 -u tools/gbc_versus_map_smoke.py build/empire-ants.gbc --out build/versus-map
+      - name: Read scenario briefs in the Solo and Versus menus
+        run: python3 -u tools/gbc_map_brief_smoke.py build/empire-ants.gbc --out build/map-brief
       - name: Connect two ROMs and reject invalid link setup
         run: python3 -u tools/gbc_versus_link_smoke.py build/empire-ants.gbc
       - uses: actions/upload-artifact@v4
@@ -73,6 +75,7 @@ jobs:
             build/palette-transitions
             build/hand-maps
             build/versus-map
+            build/map-brief
           if-no-files-found: warn
 
 

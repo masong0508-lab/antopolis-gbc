@@ -113,7 +113,7 @@ def main():
         run(args.rom, args.legacy_guest, False)
         run(args.legacy_guest, args.rom, False)
     print("GBC linked ROMs PASS: both receive host Spiral + Hard, both cursors move, invalid map leaves guest setup intact"
-          + ("; both BIP8/BIP9 host pairings also pass." if args.legacy_guest else "."))
+          + ("; both mixed-build host pairings also pass." if args.legacy_guest else "."))
 
 
 if __name__ == "__main__":
