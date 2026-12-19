@@ -55,6 +55,10 @@ jobs:
         run: python3 -u tools/gbc_palette_transition_smoke.py build/empire-ants.gbc --out build/palette-transitions
       - name: Pick a hand-made map on the title, play, save and continue it
         run: python3 -u tools/gbc_hand_map_smoke.py build/empire-ants.gbc --out build/hand-maps
+      - name: Browse and start authored maps in the versus lobby
+        run: python3 -u tools/gbc_versus_map_smoke.py build/empire-ants.gbc --out build/versus-map
+      - name: Connect two ROMs and reject invalid link setup
+        run: python3 -u tools/gbc_versus_link_smoke.py build/empire-ants.gbc
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -67,6 +71,8 @@ jobs:
             build/save-integrity
             build/title-help
             build/palette-transitions
+            build/hand-maps
+            build/versus-map
           if-no-files-found: warn
 
 

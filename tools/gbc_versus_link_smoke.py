@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Link two native cartridge instances through PyBoy's shared-byte transport.
+
+The transport synchronizes bytes, not physical clock edges. This proves
+game-side setup/input behavior, not tolerances on a physical serial cable.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier, BrokenBarrierError
+
+from pyboy import PyBoy
+
+from gbc_hand_map_smoke import H, sym
+from gbc_queen_safety_smoke import Cartridge, battery_fixture
+import make_hand_maps as maps
+
+
+class Cable:
+    def __init__(self, bad_map):
+        self.slots = [0, 0]
+        self.barrier = Barrier(2)
+        self.bad_map = bad_map
+        self.host = None
+        self.sent = 0
+        self.injected = False
+
+    def write(self, slot, val):
+        if self.host == slot:
+            self.sent += 1
+            if self.bad_map and self.sent == 4:
+                assert val == 5, f"expected host map at fourth setup byte, got {val}"
+                val = 7  # outside valid Random + six authored IDs
+                self.injected = True
+        self.slots[slot] = val
+
+    def read(self, slot):
+        if self.host is None and set(self.slots) == {0x5F, 0xA4}:
+            self.host = self.slots.index(0x5F)
+        return self.slots[slot] if not self.barrier.broken else 255
+
+    def synchronize(self):
+        try:
+            self.barrier.wait(5)
+        except BrokenBarrierError:
+            pass
+
+
+def run(host_rom, guest_rom, bad_map):
+    cable = Cable(bad_map)
+    lobby = Barrier(2)
+
+    def peer(host):
+        rom = host_rom if host else guest_rom
+        c = Cartridge.__new__(Cartridge)
+        c.pyboy = PyBoy(str(rom), ram_file=battery_fixture(False, False), window="null",
+                        cgb=True, sound_volume=0, serial_shared_memory=cable,
+                        serial_interrupt_based=True)
+        c.pyboy.set_emulation_speed(0)
+        try:
+            c.boot_title()
+            for _ in range(5 if host else 1):
+                c.press("select", 4, 8)
+            c.press("right" if host else "left", 4, 6)
+            c.press("down", 3, 20)
+            lobby.wait(5)
+            c.pyboy.button_press("right")
+            if host:
+                c.pyboy.button_press("start")
+            c.tick(4)
+            c.pyboy.button_release("right")
+            if host:
+                c.pyboy.button_release("start")
+            c.tick(210)
+            mem = c.pyboy.memory
+            if bad_map:
+                if not host:
+                    assert "LINK LOST" in c.row(12), c.row(12)
+                    assert c.row(0).startswith("2 PLAYERS"), c.row(0)
+                    assert mem[sym(rom, "mapsel")] == 1, "failed setup clobbered guest map"
+                    assert "EASY" in c.row(10), "failed setup clobbered guest difficulty"
+                return
+            assert mem[0xFF4A] == 128, "linked world never loaded"
+            assert mem[sym(rom, "gmap")] == 5, "host map did not reach the guest"
+            hgt = sym(rom, "hgt")
+            rows = "".join(maps.MAPS[4][2])
+            assert tuple(mem[hgt:hgt + 1024]) == tuple(H[cell] for cell in rows)
+            assert c.row(1).startswith("Q4/4"), c.row(1)  # Host chose HARD, guest chose EASY.
+            cx = sym(rom, "cx")
+            before = mem[cx]
+            c.press("right" if host else "left", 12, 8)
+            delta = (mem[cx] - before) * (1 if host else -1)
+            assert delta > 0, (host, before, mem[cx])
+        finally:
+            c.pyboy.stop(save=False)
+
+    with ThreadPoolExecutor(2) as pool:
+        peers = [pool.submit(peer, host) for host in (True, False)]
+        for p in peers:
+            p.result()
+    assert cable.sent >= 4, "setup did not transfer all four bytes"
+    assert cable.injected == bad_map
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("rom", type=Path)
+    ap.add_argument("--legacy-guest", type=Path)
+    args = ap.parse_args()
+    run(args.rom, args.rom, False)
+    run(args.rom, args.rom, True)
+    if args.legacy_guest:
+        run(args.rom, args.legacy_guest, False)
+        run(args.legacy_guest, args.rom, False)
+    print("GBC linked ROMs PASS: both receive host Spiral + Hard, both cursors move, invalid map leaves guest setup intact"
+          + ("; both BIP8/BIP9 host pairings also pass." if args.legacy_guest else "."))
+
+
+if __name__ == "__main__":
+    main()

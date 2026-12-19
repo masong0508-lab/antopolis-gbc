@@ -1131,14 +1131,28 @@ static void title_fade(uint8_t from, uint8_t to) {     // 4 frames per brightnes
   }
 }
 static void diff_draw(void) { put_str(7, 7, DNAME[diff]); }
-static void map_draw(void) {
+static void map_draw(uint8_t row) {
   uint8_t i;
   disable_interrupts(); hand_map_name(mapsel, mapname); enable_interrupts();
-  put_str(0, 14, "SEL MAP:");
-  for (i = 0; i < 10 && mapname[i]; i++) put_char(9 + i, 14, mapname[i]);
-  for (; i < 11; i++) put_char(9 + i, 14, ' ');
+  put_str(0, row, "SEL MAP:");
+  for (i = 0; i < 10 && mapname[i]; i++) put_char(9 + i, row, mapname[i]);
+  for (; i < 11; i++) put_char(9 + i, row, ' ');
   disable_interrupts(); title_map_brief(mapsel, mapname); enable_interrupts();
-  put_str(0, 15, mapname);
+  put_str(0, row + 1, mapname);
+}
+// Return true when SELECT consumed this input instead of changing the level/mode.
+static uint8_t map_input(uint8_t k, uint8_t prev, uint8_t *nav, uint8_t row) {
+  uint8_t p = k & ~prev, left = 0;
+  if ((k & J_SELECT) && (p & (J_LEFT | J_RIGHT))) {
+    *nav = 1;
+    left = !(p & J_RIGHT);
+  } else if ((prev & ~k) & J_SELECT) {
+    if (*nav) { *nav = 0; return 1; }
+  } else return 0;
+  if (left) mapsel = mapsel ? mapsel - 1 : 6;
+  else mapsel = mapsel == 6 ? 0 : mapsel + 1;
+  map_draw(row);
+  return 1;
 }
 static void title_paint(void) {
   win_clear();
@@ -1161,7 +1175,7 @@ static void title_paint(void) {
   put_str(0, 13, "SEL+LEFT: PREV MAP");
   attr(0, 13, 20, 5); attr(0, 15, 20, 5);
   attr(0, 14, 20, 5);                  // the control strip reaches one row lower for the MAP choice
-  map_draw();
+  map_draw(14);
 }
 // Records: wins, losses, fastest win and best score for each level. Hold SELECT + B for 2 s to erase them. START / A goes back.
 static void records_draw(void) {
@@ -1208,6 +1222,7 @@ static void records_screen(void) {
 // never sends 0xFF, so 0xFF means "not ready yet". lkl = 1 when nothing came back for ~3 s.
 static uint8_t lk(uint8_t v) {
   uint16_t t0 = sys_time; uint8_t r;
+  if (lkl) return 0;                // abort a setup packet on its first timed-out byte
   if (!me) {
     do {
       SB_REG = v; SC_REG = 0x81;
@@ -1227,29 +1242,39 @@ static uint8_t lk(uint8_t v) {
 static void vs_draw(void) {
   const char *t;
   put_str(4, 5, mp == 1 ? " SAME GB  " : "LINK CABLE");
-  t = put_line(7, mp == 1 ? "TAKE 30 SEC TURNS,\nPASS THE GB ALONG\n" : "BOTH PICK LINK CABLE\nTHEN ONE HITS START\n");
+  t = put_line(7, mp == 1 ? "TAKE 30 SEC TURNS,\nPASS THE GB ALONG\n" : "BOTH PICK LINK CABLE\nHOST SETS MAP: START\n");
   put_line(8, t); put_line(12, "");
 }
 static uint8_t vs_menu(void) {                     // returns 1 to start a versus game (mp = 1 or 2)
-  uint8_t k, p, prev = 0xFF, r, go = 0;
+  uint8_t k, p, prev = 0xFF, r, go = 0, map_nav = 1;
   DISPLAY_OFF; HIDE_SPRITES; win_clear();
   put_str(0, 0, "2 PLAYERS"); attr(0, 0, 20, 2);
   put_str(0, 2, "P1 BLACK VS P2 RED");
   put_str(0, 3, "KILL THE OTHER QUEEN");
   put_char(2, 5, '<'); put_char(15, 5, '>'); attr(2, 5, 14, 3);
-  put_str(0, 10, "BOTH GET A CURSOR");
+  put_str(0, 10, DNAME[diff]);
+  map_draw(13);
   put_str(0, 15, "START:PLAY  B:BACK");
   mp = 1; vs_draw();
   DISPLAY_ON; SB_REG = 0;
   while (!go) {
-    vsync(); k = joypad(); p = k & ~prev; prev = k;
+    vsync(); k = joypad(); p = k & ~prev;
+    if (map_input(k, prev, &map_nav, 13)) p &= ~(J_LEFT | J_RIGHT);
+    prev = k;
     if (p & J_B) { mp = 0; break; }
     if (p & (J_LEFT | J_RIGHT)) { mp ^= 3; SC_REG = 0; SB_REG = 0; vs_draw(); }
     lkl = 0;
     if (mp == 2 && !(SC_REG & 0x80)) {            // stay ready on the other GB's clock
       if (SB_REG == LINK_HELLO) {                        // it pressed START: take its seed and level
-        me = 1; seed = lk(0); seed |= (uint16_t)lk(0) << 8; diff = lk(0); mapsel = lk(0); go = !lkl;
-        if (!go) put_line(12, "LINK LOST");
+        uint16_t received_seed;
+        uint8_t level, map;
+        me = 1;
+        received_seed = lk(0); received_seed |= (uint16_t)lk(0) << 8;
+        level = lk(0); map = lk(0);
+        if (!lkl && level < 3 && map < 7) {
+          seed = received_seed; diff = level; mapsel = map; go = 1;
+        } else put_line(12, "LINK LOST");
+        continue;
       } else { SB_REG = LINK_ACK; SC_REG = 0x80; }
     }
     if (p & J_START) {
@@ -1261,8 +1286,6 @@ static uint8_t vs_menu(void) {                     // returns 1 to start a versu
       }
     }
   }
-  if (diff > 2) diff = 1;
-  if (mapsel > 6) mapsel = 0;
   SC_REG = 0; DISPLAY_OFF; waitpadup();
   return go;
 }
@@ -1289,15 +1312,7 @@ static void title(void) {
     k = joypad(); p = k & ~prev;
     if (k & (J_START | J_A)) break;
     if ((p & J_UP) && hassave) { loadreq = 1; k = J_START; break; }
-    if ((k & J_SELECT) && (p & (J_LEFT | J_RIGHT))) {
-      map_nav = 1;
-      if (p & J_RIGHT) mapsel = mapsel == 6 ? 0 : mapsel + 1;
-      else mapsel = mapsel ? mapsel - 1 : 6;
-      map_draw();
-    } else if (prev & ~k & J_SELECT) {
-      if (!map_nav) { mapsel = mapsel == 6 ? 0 : mapsel + 1; map_draw(); }
-      map_nav = 0;
-    } else if (p & (J_LEFT | J_RIGHT)) {
+    if (!map_input(k, prev, &map_nav, 14) && (p & (J_LEFT | J_RIGHT))) {
       diff = (p & J_RIGHT) ? (diff == 2 ? 0 : diff + 1) : (diff ? diff - 1 : 2);
       diff_draw();
     }
