@@ -231,8 +231,10 @@ def main():
             return (pyboy.memory[clock_base]
                     | (pyboy.memory[clock_base + 1] << 8))
         clocks = [vblank_clock()]
-        for _ in range(16):
-            pyboy.tick(8, True, False)
+        # Seven-frame steps: a power-of-two step can land on the same pose
+        # every time once redraws keep a steady pace (CGB double speed).
+        for _ in range(18):
+            pyboy.tick(7, True, False)
             walker_samples.append(visible_worker_frames())
             clocks.append(vblank_clock())
 
@@ -257,7 +259,7 @@ def main():
         if not animated:
             raise AssertionError(
                 "Overhead GBC workers failed to alternate walking (3/4) "
-                "or carrying (5/6) OAM tiles across 128 emulated frames; "
+                "or carrying (5/6) OAM tiles across 126 emulated frames; "
                 "clocks=" + repr(clocks)
                 + ", frames=" + repr(report["ui"]["walker_frames_sampled"])
             )

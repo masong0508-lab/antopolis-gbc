@@ -1,3 +1,17 @@
+## Game Boy Color double speed (GBC)
+
+On a Game Boy Color the cartridge now switches the CPU to double speed
+(`cpu_fast()`), with the screen off right after the DippInn boot logo. The
+logo keeps its own pace. Everything else is paced by VBlank (`sys_time`),
+so play speed, music and link-cable timeouts stay the same; the CPU simply
+finishes twice as much work per frame.
+
+In PyBoy, a full ANT EYE view redraw after a turn took 69 frames before and
+39 frames after (a step: 62-64 before, 34-40 after). The fixed bank keeps
+682 free bytes (728 before) and the HOME trampoline reserve is unchanged at
+142 bytes. Saves and the link protocol are unchanged. Hardware FPS was not
+measured.
+
 ## ANT EYE food guidance, tutorial progress and soldier movement (GBC)
 
 The food compass skips berries on isolated cliffs. When a farther berry has

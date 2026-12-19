@@ -1768,6 +1768,11 @@ void main(void) {
   add_VBL(snd_isr);                                      // music + jingles tick in the VBlank interrupt from here on
   NR52_REG = 0x80; NR51_REG = 0xFF; NR50_REG = 0x77;     // sound on, all channels, full volume
   DISPLAY_OFF;
+  // Game Boy Color double speed: twice the CPU in every frame, switched with
+  // the screen off after the boot logo (which keeps its own pace). The game is
+  // paced by VBlank (sys_time), so play speed, music and link timeouts stay
+  // the same, while ANT EYE and the colony simulation get twice the work done.
+  if (_cpu == CGB_TYPE) cpu_fast();
   set_bkg_data(BT, 8, BGT);                              // 6 terrain tiles + 2 mana-bar tiles
   disable_interrupts(); ui_build_font(buf); enable_interrupts();
   set_bkg_data(FT, 40, buf);
