@@ -364,6 +364,73 @@ void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANK
 
 
 
+/* Native copy for the only eligible rows: immutable 16-byte sky tiles.
+   SDCC ABI v1 supplies destination in DE and source in BC. No extra WRAM
+   is used, and neither bank selection nor the callers' tile pointers change. */
+#ifdef __SDCC
+static void eye_copy_sky(uint8_t *dest, const uint8_t *src) __sdcccall(1) __naked {
+  __asm
+    ld h, d
+    ld l, e
+    ld d, b
+    ld e, c
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    inc de
+    ld (hl+), a
+    ld a, (de)
+    ld (hl), a
+    ret
+  __endasm;
+}
+#else
+static void eye_copy_sky(uint8_t *dest, const uint8_t *src) {
+  uint8_t k;
+  for (k = 0; k < 16u; ++k) *dest++ = *src++;
+}
+#endif
+
 /* Pack the 96 classified ray pixels into the original 192-byte
    2bpp column and 12 palette attributes. Row pointers and a padded
    16-byte palette stride avoid repeated indexing and multiplication.
@@ -376,11 +443,8 @@ void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED {
   for (r = 0; r < VR; ++r, row += 8u) {
     if (r < 3u && !(row[0] | row[1] | row[2] | row[3] |
                       row[4] | row[5] | row[6] | row[7])) {
-      const uint8_t *baked = EYE_SKY_TILES[r];
-      for (k = 4u; k; --k) {
-        *t++ = *baked++; *t++ = *baked++;
-        *t++ = *baked++; *t++ = *baked++;
-      }
+      eye_copy_sky(t, EYE_SKY_TILES[r]);
+      t += 16u;
       *attrs++ = 15u; // VRAM bank 1, sky palette 7.
       continue;
     }

@@ -27,7 +27,7 @@ REQUIRED_HOOKS = {
     "tap-walk": ("view_col", "eye_occ_pair"),
     "tap-scent": ("view_col", "eye_ui_notice"),
     "repeat-cross-tap": ("view_col", "eye_ui_ahead"),
-    "scent-exit-priority": ("view_col",),
+    "scent-exit-priority": ("view_col", "waitpadup"),
     "scent-bite-priority": ("view_col", "eye_bite_target"),
     "chords": ("eye_bite_target",),
 }
@@ -79,6 +79,8 @@ class Trace:
         self.events = []
         self.frame = 0
         self.map_frame = None
+        self.exit_scent = []
+        self.watch_eye_exit = False
         self.vblanks = []
         self.rays = []
         self.heading_at_ray = []
@@ -97,6 +99,10 @@ class Trace:
             if address is not None:
                 bank = address >> 16 or int(address >= 0x4000)
                 cart.pyboy.hook_register(bank, address & 0xffff, self.hook, name)
+        if case == "scent-exit-priority":
+            # The return path waits for button release after switching the
+            # window back, before the map AI can move the carrying worker.
+            cart.pyboy.hook_register(0, self.symbols["_waitpadup"], self.eye_exit, None)
         # Optional injected joypad levels, one per joypad() call, applied at
         # the routine's final RET. Frame-sized presses cannot place two
         # rises inside one ~3-frame CGB double-speed sweep slice reliably.
@@ -108,6 +114,10 @@ class Trace:
             rom = cart.pyboy.memory
             ret = next(a for a in range(joypad, joypad + 48) if rom[0, a] == 0xC9)
             cart.pyboy.hook_register(0, ret, self.joypad_ret, None)
+
+    def eye_exit(self, _):
+        if self.watch_eye_exit and not self.exit_scent:
+            self.exit_scent.append(self.cart.tile("ph",10,10))
 
     def joypad_ret(self, _):
         if self.inject:
@@ -339,15 +349,18 @@ def run(rom, case, out):
         elif case == "scent-exit-priority":
             t.press(["left"],2,0)
             before = cart.tile("ph",10,10)
+            t.watch_eye_exit = True
             t.arm = [0xC0, 0, 0, 0, 0, 0]  # SELECT + START pulse
             for _ in range(180):
                 t.tick(1)
-                if t.map_frame is not None: break  # before later colony updates can lay scent
+                if t.map_frame is not None: break
             check("exit and scent pulse reached sampling", t.arm is None and not t.inject)
             record["first_map_frame"] = t.map_frame
-            record["scent_on_exit"] = [before, cart.tile("ph",10,10)]
+            record["scent_before_exit"] = before
+            record["scent_at_exit_before_ai"] = t.exit_scent
+            record["scent_after_return_frame"] = cart.tile("ph",10,10)
             check("START exits before buffered scent", t.map_frame is not None
-                  and cart.tile("ph",10,10)==before)
+                  and t.exit_scent == [before])
         elif case == "scent-bite-priority":
             t.press(["left"],2,0)
             t.arm = [0x60, 0, 0, 0, 0, 0]  # SELECT + B within the same slice

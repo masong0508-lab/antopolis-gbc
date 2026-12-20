@@ -25,6 +25,7 @@ static uint8_t cls[96], tcol[192];
 """
 tables="".join(grab(r"static const uint8_t "+n+r"\[[^;]*?;") for n in ("EYE_GRAIN","EYE_BODY","EYE_LIMBS","PMAP","EYE_SKY_TILES"))
 palette=grab(r"static uint8_t eye_tile_palette\(const uint8_t \*row\) \{.*?\n\}")
+sky_copy=grab(r"static void eye_copy_sky\(uint8_t \*dest, const uint8_t \*src\) \{.*?\n\}")
 pack=grab(r"void eye_pack_column\([^)]*\) BANKED \{.*?\n\}")
 reference=r"""
 // Precomputed 1-bit texture masks avoid a variable shift inside the
@@ -156,7 +157,7 @@ int main(void){
 """
 with tempfile.TemporaryDirectory() as tmp:
     p=Path(tmp)/"packing.c";exe=Path(tmp)/"packing"
-    p.write_text(fixture+tables+palette+pack+reference+tests)
+    p.write_text(fixture+tables+palette+sky_copy+pack+reference+tests)
     subprocess.run(shlex.split(os.environ.get("HOSTCC","cc"))+
       ["-std=c99","-O2","-Wall","-Wextra","-Werror","-pedantic",str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
