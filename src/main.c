@@ -1621,6 +1621,10 @@ static void eye(void) {                              // pilot a black ant; food,
     // sample. Let an actual held direction win, otherwise consume one tap.
     dirs = k & EYE_DPAD;
     if (!dirs) dirs = input[EYE_PRESSED] & EYE_DPAD;
+    // Resolve the conflict after choosing held input or a buffered tap.
+    // A neutral held pair must not fall back to one stale input edge.
+    if ((dirs & (J_LEFT | J_RIGHT)) == (J_LEFT | J_RIGHT)) dirs &= (uint8_t)~(J_LEFT | J_RIGHT);
+    if ((dirs & (J_UP | J_DOWN)) == (J_UP | J_DOWN)) dirs &= (uint8_t)~(J_UP | J_DOWN);
     if (((k ^ input[EYE_HANDLED]) & EYE_DPAD) || (input[EYE_PRESSED] & dirs)) rep = 0;
     input[EYE_HANDLED] = k;
     if (dirs) {

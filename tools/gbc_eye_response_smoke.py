@@ -25,6 +25,7 @@ REQUIRED_HOOKS = {
     "double-a": ("eye_occ_pair",),
     "tap-turn": ("view_col",),
     "tap-walk": ("view_col", "eye_occ_pair"),
+    "opposed-input": ("view_col", "eye_occ_pair"),
     "tap-scent": ("view_col", "eye_ui_notice"),
     "repeat-cross-tap": ("view_col", "eye_ui_ahead"),
     "scent-exit-priority": ("view_col", "waitpadup"),
@@ -61,7 +62,7 @@ def fixture(case):
             workers.append((20, 20, 1))
         if case == "scene":
             heights[10 * 32 + 9] = 1
-        if case == "tap-walk":
+        if case in ("tap-walk", "opposed-input"):
             heights[10 * 32 + 11] = 1
     ram[73:75] = bytes(workers[0][:2])
     ram[82:338] = bytes(sum(heights[i + j] << (2 * j) for j in range(4))
@@ -91,7 +92,7 @@ class Trace:
                         (line.split() for line in symbol_path.read_text().splitlines()
                          if line.startswith("DEF "))}
         required = ["_sys_time", *("_" + name for name in REQUIRED_HOOKS.get(case, ()))]
-        if case in ("no-ray", "repeat", "turn", "turn-held", "tap-turn", "tap-walk", "tap-scent", "repeat-cross-tap"):
+        if case in ("no-ray", "repeat", "turn", "turn-held", "tap-turn", "tap-walk", "tap-scent", "repeat-cross-tap", "opposed-input"):
             required.append("_vang")
         missing = [name for name in required if name not in self.symbols]
         if missing:
@@ -359,6 +360,33 @@ def run(rom, case, out):
             check("released scent never sticks ON", cart.row(17).strip()=="SEL SCENT  START MAP")
             check("one redraw of the same current pose on changed scent",
                   t.rays == [(c,10,10,1,15) for _ in range(2) for c in range(20)])
+        elif case == "opposed-input":
+            start = (cart.cursor(), cart.pyboy.memory[t.symbols["_vang"]])
+            t.press(["left","right"],12,90)
+            after_x = (cart.cursor(), cart.pyboy.memory[t.symbols["_vang"]])
+            t.press(["up","down"],12,90)
+            after_y = (cart.cursor(), cart.pyboy.memory[t.symbols["_vang"]])
+            record["opposed_axes"] = [start,after_x,after_y]
+            record["unneeded_rays"] = len(t.rays)
+            check("opposed ANT EYE walks and turns are neutral", start==after_x==after_y)
+            check("neutral input queues no view sweep", not t.rays and not t.frames("eye_occ_pair"))
+            t.press(["left","right","up"],2,180)
+            record["orthogonal_retained"] = [cart.cursor(), cart.pyboy.memory[t.symbols["_vang"]]]
+            check("vertical input survives opposing horizontal pair",
+                  cart.cursor()==[11,10] and cart.pyboy.memory[t.symbols["_vang"]]==start[1])
+            check("only one real step and view pass", len(t.frames("eye_occ_pair"))==1 and len(t.rays)==20)
+            t.clear()
+            for direction in ("left","right"):
+                cart.pyboy.button_press(direction)
+            t.tick(12)
+            cart.pyboy.button_release("left")
+            t.tick(2)
+            cart.pyboy.button_release("right")
+            t.tick(160)
+            resumed = cart.pyboy.memory[t.symbols["_vang"]]
+            record["yaw_after_resolving_chord"] = resumed
+            check("release to one direction resumes immediately once",
+                  resumed == ((start[1]+1)&15) and len(t.rays)==20 and not t.frames("eye_occ_pair"))
         elif case == "scent-exit-priority":
             t.press(["left"],2,0)
             before = cart.tile("ph",10,10)
@@ -461,7 +489,7 @@ def run(rom, case, out):
     return record
 
 
-CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk","tap-scent","repeat-cross-tap","scent-exit-priority","scent-bite-priority","sweep-boundary")
+CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk","tap-scent","opposed-input","repeat-cross-tap","scent-exit-priority","scent-bite-priority","sweep-boundary")
 
 
 def main():
