@@ -204,17 +204,13 @@ eye19_span_tail_check:
     jp (hl)
   __endasm;
 }
-/* Every ray starts with 96 sky-class bytes. Keep the fixed-length clear
-   inline to bank 3 instead of routing it through the clipped span loop.
-   Clear in four groups of 24 bytes, not twelve groups of eight.
-   Preserve BC explicitly across the assembly boundary. */
+/* Every ray starts with 96 sky-class bytes. A linear zero-store run
+   avoids the former group loop and preserves BC and DE without a
+   stack round trip. The only writes are to the column scratch array. */
 static void eye_blank_column(void) __naked {
   __asm
-    push bc
     ld hl, #_cls
     xor a
-    ld c, #4
-00100$:
     ld (hl+), a
     ld (hl+), a
     ld (hl+), a
@@ -239,9 +235,78 @@ static void eye_blank_column(void) __naked {
     ld (hl+), a
     ld (hl+), a
     ld (hl+), a
-    dec c
-    jr nz, 00100$
-    pop bc
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
     ret
   __endasm;
 }
