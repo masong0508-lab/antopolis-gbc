@@ -1123,9 +1123,14 @@ static void logo_shine(int8_t col) {              // brighten the logo columns a
   VBK_REG = VBK_TILES;
 }
 static void twinkle(uint8_t ph) {                 // bright stars ('*') alternate between a plus and a dot, staggered
-  uint8_t x, y;
-  for (y = 0; y < 11; y++) for (x = 0; x < 20; x++)
-    if (SCN(y, x) == '*') set_win_tile_xy(x, y, (((x + y) & 1) ^ ph) ? TS + 1 : TS);
+  // Sparse bright-star positions in the bank-2 title scenery; host tests
+  // keep this list in sync with SCN2. Leave the existing writes and phase.
+  static const uint8_t stars[][2] = {{6, 0}, {12, 2}, {1, 4}, {17, 5}, {15, 7}, {18, 8}};
+  uint8_t i;
+  for (i = 0; i < sizeof(stars) / sizeof(stars[0]); ++i) {
+    uint8_t x = stars[i][0], y = stars[i][1];
+    set_win_tile_xy(x, y, (((x + y) & 1) ^ ph) ? TS + 1 : TS);
+  }
 }
 static uint8_t tfr, tf3, tsh, tblink, wx[5];
 static void title_tick(void) {                    // one title frame

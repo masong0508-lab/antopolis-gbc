@@ -21,6 +21,7 @@ HOSTCC ?= cc
 .PHONY: test
 test:
 	mkdir -p build
+	python3 tools/test_title_twinkle.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_terrain_food.c -o build/test_terrain_food
 	./build/test_terrain_food
 	python3 tools/test_colony_hatching.py
