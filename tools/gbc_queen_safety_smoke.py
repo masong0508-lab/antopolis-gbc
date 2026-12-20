@@ -165,7 +165,9 @@ def run_case(rom, name, out):
         cart.snapshot(name + "-before")
         if not colony:
             for index in range(7 if sandbox else 5):
-                cart.press("b", 60, 180)
+                # Sample the notice while it is visible; the separate notice
+                # test proves it clears during a longer idle period.
+                cart.press("b", 60, 90)
                 record["bites"].append({"number": index + 1,
                                         "header": cart.row(0),
                                         "ahead": cart.row(1),

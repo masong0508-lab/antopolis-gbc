@@ -284,7 +284,7 @@ def run_case(rom, name, out):
             elif name == "switch-bite":
                 check("A+B attacks at the new pilot", workers[3]["alive"] == 0 and workers[2]["alive"] == 1)
                 check("biting never moves either pilot", cart.cursor() == [22, 22] and workers[0]["x"] == 10 and workers[1]["x"] == 22)
-                check("the successful bite is acknowledged", "ENEMY ANT DEFEATED" in cart.row(14))
+                check("the successful bite is acknowledged", "ENEMY ANT DEFEATED" in record["held"]["feedback"])
                 check("3D target clears dead ant without disturbing distant enemy",
                       cart.tile("occ", 23, 22) == 0 and cart.tile("occ", 11, 10) == 2)
             elif name in ("switch-scent", "stationary-scent"):
