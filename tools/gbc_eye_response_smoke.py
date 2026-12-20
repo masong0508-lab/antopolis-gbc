@@ -21,6 +21,7 @@ REQUIRED_HOOKS = {
     **dict.fromkeys(("empty", "loaded", *SLICE_CASES), HOOKS),
     "no-ray": tuple(name for name in HOOKS if name not in NO_RAY_OPTIONAL_HOOKS),
     "repeat": ("view_col", "eye_ui_ahead"),
+    "sweep-boundary": ("view_col", "eye_ui_ahead", "joypad", "eye_pack_column"),
     "double-a": ("eye_occ_pair",),
     "tap-turn": ("view_col",),
     "tap-walk": ("view_col", "eye_occ_pair"),
@@ -101,6 +102,7 @@ class Trace:
         # rises inside one ~3-frame CGB double-speed sweep slice reliably.
         self.arm = None
         self.inject = []
+        self.arm_by_column = {}
         joypad = self.symbols.get("_joypad")
         if joypad is not None:
             rom = cart.pyboy.memory
@@ -118,6 +120,10 @@ class Trace:
             # and caller return address (six bytes) before these five args.
             args = self.cart.pyboy.register_file.SP + 6
             self.rays.append(tuple(self.cart.pyboy.memory[args:args + 5]))
+            col = self.rays[-1][0]
+            if col in self.arm_by_column:
+                assert not self.inject
+                self.inject = self.arm_by_column.pop(col)
             if self.arm is not None and self.rays[-1][0] % 2 == 0:
                 # First column of a two-column input slice: queue levels for
                 # its six samples (rise, release, rise, then held).
@@ -261,6 +267,27 @@ def run(rom, case, out):
                 t.press(["right"], 2, 80)
                 check("no-ray iterations keep sampling", not t.frames("view_col") and
                       len(set(t.frames("joypad"))) >= 78 and cart.pyboy.memory[t.symbols["_vang"]] == 1)
+        elif case == "sweep-boundary":
+            # Start a sweep with a real RIGHT press. Change heading near
+            # its start, then again at the last two-column slice.
+            # The already queued second sweep captures the latest pose.
+            t.arm_by_column = {4: [0x01, 0, 0, 0, 0, 0],
+                               18: [0x01, 0, 0, 0, 0, 0]}
+            t.press(["right"], 2, 200)
+            record["heading_at_ray"] = t.heading_at_ray
+            record["sweep_angles"] = [ray[4] for ray in t.rays if ray[0] == 0]
+            record["ray_count"] = len(t.rays)
+            record["guest_frames_first_to_last_ray"] = (
+                t.frames("view_col")[-1] - t.frames("view_col")[0] + 1
+            )
+            record["final_viewport_sha256"] = [
+                hashlib.sha256(part).hexdigest() for part in viewport(cart)
+            ]
+            check("both boundary pulses sampled", not t.arm_by_column and not t.inject)
+            check("both boundary turns acknowledged", len(t.heading_at_ray) == 3)
+            check("old sweep and just one complete latest sweep",
+                  t.rays == [(c,10,10,1,a) for a in (1,3) for c in range(20)])
+            check("no idle pattern pack for the latest pose", len(t.frames("eye_pack_column")) == 40)
         elif case == "repeat":
             cart.pyboy.button_press("right")
             for _ in range(200):
@@ -403,7 +430,7 @@ def run(rom, case, out):
     return record
 
 
-CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk","tap-scent","repeat-cross-tap","scent-exit-priority","scent-bite-priority")
+CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk","tap-scent","repeat-cross-tap","scent-exit-priority","scent-bite-priority","sweep-boundary")
 
 
 def main():

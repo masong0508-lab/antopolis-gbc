@@ -1531,7 +1531,9 @@ static void eye(void) {                              // pilot a black ant; food,
       // Complete the in-progress ray sweep before restarting. Holding a
       // direction previously reset column 0 every four frames, so the
       // right half of the picture could remain stale indefinitely.
-      go = 0; if (vcol >= VX) vcol = 0; else dirty = 1;
+      // Column zero is queued but has not captured a pose yet. Updating
+      // that pose must not queue a third, identical 20-column sweep.
+      go = 0; if (vcol >= VX) vcol = 0; else if (vcol) dirty = 1;
       // The selected ant and ahead object have their own information bars.
       // Rendering is updated only on a player action, not each frame.
       put_num(11, 0, (uint8_t)(vi + 1u));
