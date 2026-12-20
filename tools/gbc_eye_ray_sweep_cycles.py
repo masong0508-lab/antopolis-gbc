@@ -43,6 +43,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for k in ("baseline","candidate","output"):
         p.add_argument(k,type=Path)
+    p.add_argument("--expect-bip22-sky-clear", action="store_true")
     a=p.parse_args()
     report={}
     for scene in ("scene","food","home"):
@@ -58,6 +59,12 @@ def main():
             "poses_equal": True, "viewport_equal": True,
         }
     print(json.dumps(report,indent=2))
+    if a.expect_bip22_sky_clear:
+        assert all(
+            before - after == 2560
+            for row in report.values()
+            for before, after in [row["20_ray_to_pack_intervals_guest_cycles"]]
+        ), "sky clear did not remove exactly 128 guest cycles per ray"
     (a.output / "report.json").write_text(json.dumps(report,indent=2)+"\n")
 
 if __name__ == "__main__":

@@ -206,14 +206,31 @@ eye19_span_tail_check:
 }
 /* Every ray starts with 96 sky-class bytes. Keep the fixed-length clear
    inline to bank 3 instead of routing it through the clipped span loop.
+   Clear in four groups of 24 bytes, not twelve groups of eight.
    Preserve BC explicitly across the assembly boundary. */
 static void eye_blank_column(void) __naked {
   __asm
     push bc
     ld hl, #_cls
     xor a
-    ld c, #12
+    ld c, #4
 00100$:
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
     ld (hl+), a
     ld (hl+), a
     ld (hl+), a

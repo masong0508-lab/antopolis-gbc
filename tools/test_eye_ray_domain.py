@@ -21,8 +21,11 @@ print("Original ray bounds preserved for all 65,536 coordinates and 65,536 axis-
 blank = source.split("static void eye_blank_column(void) __naked {", 1)
 assert len(blank) == 2, "the dedicated bounded sky clear is not wired"
 asm = blank[1].split("__endasm", 1)[0]
-assert "ld hl, #_cls" in asm and "xor a" in asm and "ld c, #12" in asm
-assert asm.count("ld (hl+), a") == 8
+assert "ld hl, #_cls" in asm and "xor a" in asm
+import re
+groups = int(re.search(r"ld c, #([0-9]+)", asm)[1])
+assert groups * asm.count("ld (hl+), a") == 96
+assert groups == 4
 assert "push bc" in asm and "pop bc" in asm
 assert "dec c" in asm and "jr nz, 00100$" in asm
 assert "eye_blank_column();" in ray and "eye_fill_span(0, VR * 8, 0);" not in ray
