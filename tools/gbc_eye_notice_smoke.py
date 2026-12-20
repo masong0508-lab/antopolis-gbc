@@ -36,7 +36,19 @@ def run(rom, out, case):
         assert cart.row(14).strip() == label, "repeated bite did not refresh notice duration"
         t.tick(145)
         assert cart.row(14).strip() == before
+        t.press(["up"], 3, 8)
+        assert cart.row(14).strip() == "BLOCKED: TURN FIRST"
+        t.tick(120)
+        t.press(["up"], 3, 8)
+        t.tick(70)
+        assert cart.row(14).strip() == "BLOCKED: TURN FIRST", "new blocked tap inherited old expiry"
+        t.tick(130)
+        assert cart.row(14).strip() == before
+        t.press(["up"], 220, 4)
+        assert cart.row(14).strip() == before, "blocked hold kept showing its notice after timeout"
+        assert cart.cursor() == position
         return {"case": case, "initial_and_restored": before, "notice": label,
+                "blocked_repress_restarts_timer_and_hold_expires": True,
                 "rays_on_expiration": 0, "food_searches_on_expiration": 0, "duplicate_action_restarts_timer": True}
     finally:
         cart.pyboy.stop(save=False)

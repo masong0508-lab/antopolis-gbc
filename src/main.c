@@ -1500,7 +1500,7 @@ static uint8_t eye_show_notice(uint8_t notice) {
 static void eye(void) {                              // pilot a black ant; food, scents and combat persist in the colony
   uint8_t i, x, y, k, vi = MAXA, best = 255, d, rep = 0, go = 1, vx = 0, vy = 0, vcol = VX, dirty = 0, dirs, nav = 0, need_nav = 1;
   uint8_t *const input = tbuf + 516;
-  uint8_t notice = 0, notice_start = 0, guide = 0, render_x = 0, render_y = 0, render_angle = 0;
+  uint8_t notice = 0, notice_start = 0, guide = 0, blocked = 0, render_x = 0, render_y = 0, render_angle = 0;
   for (i = 0; i < MAXA; i++) if (vok(i)) { d = dist(ant[i].x, cx) + dist(ant[i].y, cy); if (d < best) { best = d; vi = i; } }
   // There is no controllable ant until the colony hatches a living worker.
   // Do not permit a camera-only 'ghost walk' that changes no real world tile.
@@ -1525,7 +1525,7 @@ static void eye(void) {                              // pilot a black ant; food,
   input[EYE_HANDLED] = 0;             // acknowledge SELECT held on entry
   while (1) {
     if (go) {                                        // 1 = jump to the chosen ant, 2 = same spot (turned / walked)
-      if (go == 1) { vx = ant[vi].x; vy = ant[vi].y; need_nav = 1; }
+      if (go == 1) { vx = ant[vi].x; vy = ant[vi].y; need_nav = 1; blocked = 0; }
       // Recalculate nearby berries after a worker change or cell movement,
       // never for each camera turn, frame or ray column.
       if (need_nav && !ant[vi].carry) {
@@ -1638,18 +1638,22 @@ static void eye(void) {                              // pilot a black ant; food,
     input[EYE_HANDLED] = k;
     if (dirs) {
       if (rep == 0 || (rep >= 8 && !(rep & 3))) {
-        if (dirs & J_RIGHT) { vang = (vang + 1) & 15; notice = 0; go = 2; }
-        else if (dirs & J_LEFT) { vang = (vang + 15) & 15; notice = 0; go = 2; }
+        if (dirs & J_RIGHT) { vang = (vang + 1) & 15; blocked = notice = 0; go = 2; }
+        else if (dirs & J_LEFT) { vang = (vang + 15) & 15; blocked = notice = 0; go = 2; }
         else {
           x = vx; y = vy; eye_step(&vx, &vy, (dirs & J_UP) ? 1 : -1);
           if (vx != x || vy != y) {
             notice = eye_pilot(vi, vx, vy, (uint8_t)(k & J_SELECT));
-            go = 2; need_nav = 1;
+            go = 2; need_nav = 1; blocked = 0;
           } else {
             sfx_deny();
-            if (notice != 1) {
+            // Keep a held blocked direction from reclaiming the HUD on
+            // every auto-repeat, but give a fresh press its own timeout.
+            if (!blocked || (input[EYE_PRESSED] & dirs)) {
+              blocked = 1;
+              if (notice != 1) notice_start = eye_show_notice(1);
+              else notice_start = (uint8_t)sys_time;
               notice = 1;
-              notice_start = eye_show_notice(notice);
             }
           }
         }
