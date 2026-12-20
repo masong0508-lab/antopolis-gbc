@@ -1,3 +1,12 @@
+## BIP 11: colony HUD recovery (GBC)
+
+Action feedback can briefly replace the held Select shortcut guide, then
+return to it without making you release the button. The guide is gold,
+feedback is white, and the normal HUD restores its original palette
+afterward. In Solo the guide includes Start for ANT EYE; in Versus it
+shows the up/down queen shortcuts instead. Repeated action text is only
+drawn when it actually changes.
+
 ## BIP 10: scenario cards (GBC)
 
 Solo and Versus now show a terrain description, a map-specific first move,

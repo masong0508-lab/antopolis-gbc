@@ -217,7 +217,9 @@ static void win_clear(void) {                      // blank text, white palette 
   hdp = 0;
 }
 static void say(const char *m) { msg = m; msgt = 12; }
-static uint8_t hdirty = 1, hlab, hmod, hm = 255, hs = 255, hq0 = 255, hq1 = 255, ha = 255, hr = 255, hf = 255, hp = 255, hc = 255;
+enum { HUD_CLEAR, HUD_STATS, HUD_SHORTCUTS, HUD_HINT };
+static const char *hmsg;
+static uint8_t hdirty = 1, hpanel, hm = 255, hs = 255, hq0 = 255, hq1 = 255, ha = 255, hr = 255, hf = 255, hp = 255, hc = 255;
 // HUD (window rows 0-1, labels gold, numbers white):
 //   row 0   MP nn [10-cell mana bar] F nn           row 1   Q a/b   A nn   R nn   P nn   FF
 // A hint (say()) temporarily replaces row 1. Window writes are slow, so only what changed is redrawn.
@@ -228,36 +230,38 @@ static void hud(void) {
     put_str(0, 0, "MANA"); attr(0, 0, 4, 2);
     put_str(14, 0, "FOOD"); attr(14, 0, 4, 2);
     hm = hs = hq0 = hq1 = ha = hr = hf = hp = 255;
-    hlab = hmod = 0; hdirty = 0;
+    hpanel = HUD_CLEAR; hdirty = 0;
   }
   if (mana != hm) {
     hm = mana; put_num(5, 0, mana);
     for (i = 0; i < 5; i++) set_win_tile_xy(8 + i, 0, mana > (i << 2) ? BAR_F : BAR_E);
   }
   if (stock[pl] != hs) { hs = stock[pl]; put_num(18, 0, hs); }
-  if (msgt) {                                   // hint overlay: text padded to the full 20 columns
-    uint8_t x = 0; const char *m = msg;
-    while (x < 20) put_char(x++, 1, *m ? *m++ : ' ');
+  if (msgt) {
+    if (hpanel != HUD_HINT) {
+      if (hpanel != HUD_CLEAR) attr(0, 1, 20, 1);
+      hpanel = HUD_HINT;
+      hmsg = 0;
+    }
+    if (msg != hmsg) { put_line(1, msg); hmsg = msg; }
     msgt--;
-    if (hlab) { attr(0, 1, 20, 1); hlab = 0; }  // labels must be redrawn afterwards
     return;
   }
-  // SELECT is the game's modifier key; explain its controls while held,
-  // without stealing any of the overhead map's visible playfield.
+  // A hint may interrupt the held guide; restore the guide, not stale text.
   if (joypad() & J_SELECT) {
-    if (!hmod) {
-      put_line(1, "A:TRADE B:FAST START");
+    if (hpanel != HUD_SHORTCUTS) {
+      put_line(1, mp ? "A:TRADE B:FAST U/D" : "A:TRADE B:FAST S:EYE");
       attr(0, 1, 20, 2);
-      hmod = 1; hlab = 0;
+      hpanel = HUD_SHORTCUTS;
     }
     return;
   }
-  if (hmod) { hmod = 0; hlab = 0; }
-  if (!hlab) {
-    for (i = 0; i < 20; i++) put_char(i, 1, ' ');
+  if (hpanel != HUD_STATS) {
+    if (hpanel == HUD_SHORTCUTS) attr(0, 1, 20, 1);
+    put_line(1, "");
     put_char(0, 1, 'Q'); put_char(2, 1, '/'); put_char(6, 1, 'A'); put_char(10, 1, 'R'); put_char(14, 1, "PTE"[mp]);   // T = turn time, E = enemy mana
     attr(0, 1, 1, 2); attr(6, 1, 1, 2); attr(10, 1, 1, 2); attr(14, 1, 1, 2);
-    hq0 = hq1 = ha = hr = hp = hf = hc = 255; hlab = 1;
+    hq0 = hq1 = ha = hr = hp = hf = hc = 255; hpanel = HUD_STATS;
   }
   // One spare HUD cell exposes the cursor's real terrain without changing
   // the colony counters. Only redraw when its terrain class changes.
