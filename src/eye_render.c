@@ -112,17 +112,53 @@ static const uint8_t PMAP[5][32] = {
   {0,0,255,0,0,255,255,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
 extern uint8_t tcol[VR * 16];
-/* Every caller clips to the 96-pixel column. An 8-bit span count and
-   advancing byte pointer avoid a signed 16-bit index per pixel. */
-static void eye_fill_span(uint8_t start, uint8_t end, uint8_t color) {
-  uint8_t *dst = cls + start;
-  uint8_t count = (uint8_t)(end - start);
-  while (count >= 4u) {
-    *dst++ = color; *dst++ = color;
-    *dst++ = color; *dst++ = color;
-    count -= 4u;
-  }
-  while (count) { *dst++ = color; --count; }
+/* Both callers clip to the 96-pixel column. SDCC SM83 ABI v1: A=start,
+   E=end, and the one-byte colour follows the return address. Load colour
+   once and use advancing HL stores in groups of eight; the old C loop
+   reloaded colour from the stack for every pixel. Like the generated
+   routine, this consumes the one stack argument before returning. */
+static void eye_fill_span(uint8_t start, uint8_t end, uint8_t color) __sdcccall(1) __naked {
+  __asm
+    ld d, a
+    ldhl sp, #2
+    ld b, (hl)
+    add a, #<(_cls)
+    ld l, a
+    ld a, #>(_cls)
+    adc a, #0
+    ld h, a
+    ld a, e
+    sub a, d
+    ld c, a
+    jr eye19_span_group_check
+eye19_span_group:
+    ld a, b
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+eye19_span_group_check:
+    ld a, c
+    sub a, #8
+    ld c, a
+    jr nc, eye19_span_group
+    add a, #9
+    ld c, a
+    ld a, b
+    jr eye19_span_tail_check
+eye19_span_tail:
+    ld (hl+), a
+eye19_span_tail_check:
+    dec c
+    jr nz, eye19_span_tail
+    pop hl
+    inc sp
+    jp (hl)
+  __endasm;
 }
 /* Every ray starts with 96 sky-class bytes. Keep the fixed-length clear
    inline to bank 3 instead of routing it through the clipped span loop.

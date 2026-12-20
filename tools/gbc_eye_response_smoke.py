@@ -22,6 +22,8 @@ REQUIRED_HOOKS = {
     "no-ray": tuple(name for name in HOOKS if name not in NO_RAY_OPTIONAL_HOOKS),
     "repeat": ("view_col", "eye_ui_ahead"),
     "double-a": ("eye_occ_pair",),
+    "tap-turn": ("view_col",),
+    "tap-walk": ("view_col", "eye_occ_pair"),
     "chords": ("eye_bite_target",),
 }
 
@@ -54,6 +56,8 @@ def fixture(case):
             workers.append((20, 20, 1))
         if case == "scene":
             heights[10 * 32 + 9] = 1
+        if case == "tap-walk":
+            heights[10 * 32 + 11] = 1
     ram[73:75] = bytes(workers[0][:2])
     ram[82:338] = bytes(sum(heights[i + j] << (2 * j) for j in range(4))
                         for i in range(0, 1024, 4))
@@ -78,7 +82,7 @@ class Trace:
                         (line.split() for line in symbol_path.read_text().splitlines()
                          if line.startswith("DEF "))}
         required = ["_sys_time", *("_" + name for name in REQUIRED_HOOKS.get(case, ()))]
-        if case in ("no-ray", "repeat", "turn", "turn-held"):
+        if case in ("no-ray", "repeat", "turn", "turn-held", "tap-turn", "tap-walk"):
             required.append("_vang")
         missing = [name for name in required if name not in self.symbols]
         if missing:
@@ -272,6 +276,22 @@ def run(rom, case, out):
             check("both injected rises were sampled", t.arm is None and not t.inject)
             check("two rises in one slice switch once", cart.cursor() == [20, 20] and
                   len(t.frames("eye_occ_pair")) == 1)
+        elif case in ("tap-turn", "tap-walk"):
+            t.press(["right"], 2, 0)  # start a complete, stable East-ish sweep
+            # Only the first joystick sample of the next render slice sees
+            # this press. It has been released by the handled sample.
+            t.arm = [0x02 if case == "tap-turn" else 0x04, 0, 0, 0, 0, 0]
+            t.tick(180)
+            check("one sampled pulse", t.arm is None and not t.inject)
+            angle = cart.pyboy.memory[t.symbols["_vang"]]
+            if case == "tap-turn":
+                check("short LEFT turns once", angle == 0 and cart.cursor() == [10,10])
+                expected = [(c,10,10,1,a) for a in (1,0) for c in range(20)]
+            else:
+                check("short UP walks once", angle == 1 and cart.cursor() == [11,10])
+                check("one real worker move", len(t.frames("eye_occ_pair")) == 1)
+                expected = [(c,x,10,1,1) for x in (10,11) for c in range(20)]
+            check("both complete captured poses", t.rays == expected)
         elif case in SLICE_CASES:
             # RIGHT on relative frames 1–2. Action entirely inside frames 5–7.
             t.press(["right"], 2, 2)
@@ -332,7 +352,7 @@ def run(rom, case, out):
     return record
 
 
-CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene")
+CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk")
 
 
 def main():

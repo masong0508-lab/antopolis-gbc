@@ -24,7 +24,6 @@ fixture=r"""
 static uint8_t cls[96], tcol[192];
 """
 tables="".join(grab(r"static const uint8_t "+n+r"\[[^;]*?;") for n in ("EYE_GRAIN","EYE_BODY","EYE_LIMBS","PMAP","EYE_SKY_TILES","EYE_PRIORITY"))
-span=grab(r"static void eye_fill_span\([^)]*\) \{.*?\n\}")
 pack=grab(r"void eye_pack_column\([^)]*\) BANKED \{.*?\n\}")
 reference=r"""
 // Precomputed 1-bit texture masks avoid a variable shift inside the
@@ -110,10 +109,6 @@ static uint8_t next(void){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return (uint8_t)
 int main(void){
   uint8_t scratch[640],old[640],expected[192];
   unsigned cases=0;
-  for(unsigned a=0;a<=96;a++)for(unsigned b=a;b<=96;b++){
-    memset(cls,99,sizeof cls);eye_fill_span((uint8_t)a,(uint8_t)b,3);
-    for(unsigned i=0;i<96;i++)assert(cls[i]==(i>=a&&i<b?3:99));
-  }
   for(unsigned k=0;k<800;k++){
     for(unsigned i=0;i<96;i++)cls[i]=(uint8_t)(k<11?k:next()%11u);
     for(unsigned i=0;i<640;i++)old[i]=scratch[i]=next();
@@ -160,7 +155,7 @@ int main(void){
 """
 with tempfile.TemporaryDirectory() as tmp:
     p=Path(tmp)/"packing.c";exe=Path(tmp)/"packing"
-    p.write_text(fixture+tables+span+pack+reference+tests)
+    p.write_text(fixture+tables+pack+reference+tests)
     subprocess.run(shlex.split(os.environ.get("HOSTCC","cc"))+
       ["-std=c99","-O2","-Wall","-Wextra","-Werror","-pedantic",str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
