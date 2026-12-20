@@ -112,6 +112,11 @@ extern uint8_t tcol[VR * 16];
 static void eye_fill_span(uint8_t start, uint8_t end, uint8_t color) {
   uint8_t *dst = cls + start;
   uint8_t count = (uint8_t)(end - start);
+  while (count >= 4u) {
+    *dst++ = color; *dst++ = color;
+    *dst++ = color; *dst++ = color;
+    count -= 4u;
+  }
   while (count) { *dst++ = color; --count; }
 }
 void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANKED {

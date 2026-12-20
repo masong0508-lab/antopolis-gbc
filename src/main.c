@@ -1399,9 +1399,9 @@ static void eye_sample(uint8_t *input) {
 
 static void view_cols(uint8_t vx, uint8_t vy, uint8_t c0, uint8_t c1,
                       uint8_t angle, uint8_t *input) {
-  uint8_t c, eh = hgt[vy][vx];
+  uint8_t c, eh = hgt[vy][vx], tile = (uint8_t)((c0 << 3) + (c0 << 2));
   VBK_REG = VBK_ATTRIBUTES;
-  for (c = c0; c < c1; c++) {
+  for (c = c0; c < c1; c++, tile += VR) {
     disable_interrupts();
     view_col(c, vx, vy, eh, angle);
     enable_interrupts();
@@ -1412,7 +1412,7 @@ static void view_cols(uint8_t vx, uint8_t vy, uint8_t c0, uint8_t c1,
     eye_sample(input);
     // The viewport's attributes AND its 2bpp patterns live in bank 1.
     set_win_tiles(c, VY0, 1, VR, tbuf + 504);
-    set_bkg_data(c * VR, VR, tcol);
+    set_bkg_data(tile, VR, tcol);
     eye_sample(input);
   }
   VBK_REG = VBK_TILES;

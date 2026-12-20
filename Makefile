@@ -20,6 +20,7 @@ clean:
 HOSTCC ?= cc
 .PHONY: test
 test:
+	python3 tools/test_eye_batches.py
 	mkdir -p build
 	python3 tools/test_title_twinkle.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_terrain_food.c -o build/test_terrain_food
