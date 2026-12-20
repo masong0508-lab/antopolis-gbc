@@ -99,6 +99,8 @@ static const uint8_t EYE_SKY_TILES[3][16] = {
   {0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0xAA, 0xFF,0xAA},
   {0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF}
 };
+// Land, water, entity and pheromone flags for original classes 0..10.
+static const uint8_t EYE_PRIORITY[11] = {0,0,0,0,1,2,2,2,4,2,2};
 static const uint8_t PMAP[5][32] = {
   {0,0,255,0,0,255,255,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
   {0,0,0,255,255,255,255,255,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
@@ -245,21 +247,23 @@ void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED {
   const uint8_t *row = cls, *palette;
   const uint8_t *antennae = scratch + ((uint16_t)c << 4) + ((uint16_t)c << 3);
   for (r = 0; r < VR; ++r, row += 8u) {
-    m = 0;
-    for (k = 0; k < 8u; ++k) {
-      v = row[k];
-      if (v == 4) m |= 1;
-      else if (v == 8) m |= 4;
-      else if (v > 4) { m |= 2; break; }  // highest priority: no later class can change p
-    }
-    p = (m & 2) ? 2 : (m & 4) ? 3 : (m & 1) ? 1 : 0;
-    if (p == 0 && r < 3 && row[7] == 0) p = 4;
-    if (p == 4 && !(row[0] | row[1] | row[2] | row[3] | row[4] | row[5] | row[6])) {
+    if (r < 3u && !(row[0] | row[1] | row[2] | row[3] |
+                      row[4] | row[5] | row[6] | row[7])) {
       const uint8_t *baked = EYE_SKY_TILES[r];
-      for (k = 16u; k; --k) *t++ = *baked++;
+      for (k = 4u; k; --k) {
+        *t++ = *baked++; *t++ = *baked++;
+        *t++ = *baked++; *t++ = *baked++;
+      }
       *attrs++ = 15u; // VRAM bank 1, sky palette 7.
       continue;
     }
+    m = 0;
+    for (k = 0; k < 8u; ++k) {
+      m |= EYE_PRIORITY[row[k]];
+      if (m & 2u) break;  // highest priority: no later class can change p
+    }
+    p = (m & 2) ? 2 : (m & 4) ? 3 : (m & 1) ? 1 : 0;
+    if (p == 0 && r < 3 && row[7] == 0) p = 4;
     palette = PMAP[p];
     /* One loop per palette class, so each pixel tests only what can apply
        to it (tools/test_eye_column_packing.py compares every byte with the

@@ -20,6 +20,7 @@ clean:
 HOSTCC ?= cc
 .PHONY: test
 test:
+	python3 tools/test_eye_pack_fastpath.py
 	python3 tools/test_eye_batches.py
 	mkdir -p build
 	python3 tools/test_title_twinkle.py

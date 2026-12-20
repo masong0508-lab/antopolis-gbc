@@ -23,7 +23,7 @@ fixture=r"""
 #define BANKED
 static uint8_t cls[96], tcol[192];
 """
-tables="".join(grab(r"static const uint8_t "+n+r"\[[^;]*?;") for n in ("EYE_GRAIN","EYE_BODY","EYE_LIMBS","PMAP","EYE_SKY_TILES"))
+tables="".join(grab(r"static const uint8_t "+n+r"\[[^;]*?;") for n in ("EYE_GRAIN","EYE_BODY","EYE_LIMBS","PMAP","EYE_SKY_TILES","EYE_PRIORITY"))
 span=grab(r"static void eye_fill_span\([^)]*\) \{.*?\n\}")
 pack=grab(r"void eye_pack_column\([^)]*\) BANKED \{.*?\n\}")
 reference=r"""
