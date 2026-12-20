@@ -51,7 +51,9 @@ jobs:
             python3 -u tools/gbc_eye_entry_smoke.py build/empire-ants.gbc --fixture "$fixture" --out "build/eye-entry/$fixture" || exit $?
           done
       - name: Check adjacent detours, in-sweep input and complete viewport bytes
-        run: python3 -u tools/gbc_eye_response_smoke.py build/empire-ants.gbc --out build/eye-response
+        run: |
+          python3 -u tools/gbc_eye_response_smoke.py build/empire-ants.gbc --out build/eye-response
+          python3 -u tools/gbc_eye_notice_smoke.py build/empire-ants.gbc --out build/eye-notice
       - name: Reject checksum-valid battery saves with invalid live-world coordinates
         run: python3 -u tools/gbc_save_integrity_smoke.py build/empire-ants.gbc --out build/save-integrity
       - name: Verify title controls and line/page help navigation
@@ -81,6 +83,7 @@ jobs:
             build/queen-safety
             build/pilot-safety
             build/eye-response
+            build/eye-notice
             build/eye-entry
             build/save-integrity
             build/title-help

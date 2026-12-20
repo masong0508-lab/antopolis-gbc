@@ -1491,15 +1491,16 @@ static uint8_t eye_bite(uint8_t vi, uint8_t vx, uint8_t vy) {
   return result;
 }
 
-static void eye_show_notice(uint8_t notice) {
+static uint8_t eye_show_notice(uint8_t notice) {
   disable_interrupts(); eye_ui_notice((char *)tbuf + 480, notice); enable_interrupts();
   put_str(0, 14, (const char *)tbuf + 480);
+  return (uint8_t)sys_time;
 }
 
 static void eye(void) {                              // pilot a black ant; food, scents and combat persist in the colony
   uint8_t i, x, y, k, vi = MAXA, best = 255, d, rep = 0, go = 1, vx = 0, vy = 0, vcol = VX, dirty = 0, dirs, nav = 0, need_nav = 1;
   uint8_t *const input = tbuf + 516;
-  uint8_t notice = 0, render_x = 0, render_y = 0, render_angle = 0;
+  uint8_t notice = 0, notice_start = 0, guide = 0, render_x = 0, render_y = 0, render_angle = 0;
   for (i = 0; i < MAXA; i++) if (vok(i)) { d = dist(ant[i].x, cx) + dist(ant[i].y, cy); if (d < best) { best = d; vi = i; } }
   // There is no controllable ant until the colony hatches a living worker.
   // Do not permit a camera-only 'ghost walk' that changes no real world tile.
@@ -1549,12 +1550,20 @@ static void eye(void) {                              // pilot a black ant; food,
       enable_interrupts();
       put_str(18, 0, (const char *)tbuf + 501);
       put_str(0, 1, (const char *)tbuf + 480);
-      disable_interrupts();
-      if (notice) eye_ui_notice((char *)tbuf + 480, notice);
-      else eye_ui_guide((char *)tbuf + 480, nav, ant[vi].carry,
-                        vx, vy, nestx[0], nesty[0]);
-      enable_interrupts();
+      if (notice) notice_start = eye_show_notice(notice);
+      else guide = 1;
+    }
+    // VBlank time, not ray-loop iterations. The low-byte subtraction
+    // survives wrapping; no slice blocks input/HUD for the 76-frame margin.
+    if (notice && (uint8_t)((uint8_t)sys_time - notice_start) >= 180u) {
+      notice = 0;
+      guide = 1;
+    }
+    if (guide) {
+      disable_interrupts(); eye_ui_guide((char *)tbuf + 480, nav, ant[vi].carry,
+                                         vx, vy, nestx[0], nesty[0]); enable_interrupts();
       put_str(0, 14, (const char *)tbuf + 480);
+      guide = 0;
     }
     input[EYE_PRESSED] = 0;
     vsync();
@@ -1597,14 +1606,14 @@ static void eye(void) {                              // pilot a black ant; food,
       } else {
         notice = 8;
         sfx_food();                    // keep the switch-button acknowledgement
-        eye_show_notice(notice);
+        notice_start = eye_show_notice(notice);
       }
     }
     if (input[EYE_PRESSED] & J_B) {
       notice = eye_bite(vi, vx, vy);
       if (notice != 4 && notice != 7 && !go) go = 2; // Redraw only a changed enemy.
       else if (notice == 4 || notice == 7) {
-        eye_show_notice(notice);
+        notice_start = eye_show_notice(notice);
       }
       if (over) break;
     }
@@ -1640,7 +1649,7 @@ static void eye(void) {                              // pilot a black ant; food,
             sfx_deny();
             if (notice != 1) {
               notice = 1;
-              eye_show_notice(notice);
+              notice_start = eye_show_notice(notice);
             }
           }
         }

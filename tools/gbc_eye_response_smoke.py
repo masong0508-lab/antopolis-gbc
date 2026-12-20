@@ -277,7 +277,7 @@ def run(rom, case, out):
             t.press(["b"])
             check("prior miss", cart.row(14).strip() == "NO ENEMY IN REACH")
             t.clear()
-            t.press(["a"], 90)
+            t.press(["a"], 90, 60)
             record["held_a"] = t.counts()
             check("single HUD notice across held A", len(t.frames("eye_ui_notice")) == 1 and
                   cart.row(14).strip() == "NO OTHER WORKER")
@@ -327,7 +327,7 @@ def run(rom, case, out):
         elif case == "double-a":
             t.press(["right"], 2, 0)
             t.arm = [0x10, 0x00, 0x10, 0x10, 0x10, 0x10]   # J_A per joypad() call
-            t.tick(180)
+            t.tick(150)
             check("both injected rises were sampled", t.arm is None and not t.inject)
             check("two rises in one slice switch once", cart.cursor() == [20, 20] and
                   len(t.frames("eye_occ_pair")) == 1)
@@ -336,7 +336,7 @@ def run(rom, case, out):
             # Only the first joystick sample of the next render slice sees
             # this press. It has been released by the handled sample.
             t.arm = [0x02 if case == "tap-turn" else 0x04, 0, 0, 0, 0, 0]
-            t.tick(180)
+            t.tick(150)
             check("one sampled pulse", t.arm is None and not t.inject)
             angle = cart.pyboy.memory[t.symbols["_vang"]]
             if case == "tap-turn":
@@ -351,7 +351,7 @@ def run(rom, case, out):
             t.press(["left"], 2, 0)
             # Only one sample in the rendered slice sees SELECT.
             t.arm = [0x40, 0, 0, 0, 0, 0]
-            t.tick(180)
+            t.tick(150)
             check("scent pulse reached sampling", t.arm is None and not t.inject)
             check("short SELECT marked the actual worker tile", cart.tile("ph",10,10)==255)
             check("short stationary scent leaves worker and facing put",
@@ -410,7 +410,7 @@ def run(rom, case, out):
         elif case == "scent-bite-priority":
             t.press(["left"],2,0)
             t.arm = [0x60, 0, 0, 0, 0, 0]  # SELECT + B within the same slice
-            t.tick(180)
+            t.tick(150)
             check("combined pulse reached sampling", t.arm is None and not t.inject)
             check("both actions were attempted once", cart.tile("ph",10,10)==255
                   and len(t.frames("eye_bite_target"))==1)
@@ -434,7 +434,7 @@ def run(rom, case, out):
             t.press(["right"], 2, 2)
             keys = {"bite":["b"], "switch":["a"], "exit":["start"],
                     "priority":["start","a","b"], "turn":["a"], "turn-held":["a"]}[case]
-            t.press(keys, 18 if case == "turn-held" else 3, 180)
+            t.press(keys, 18 if case == "turn-held" else 3, 150)
             record["counts"] = t.counts()
             record["polls_1_72"] = [f for f in t.frames("joypad") if f <= 72]
             record["vblanks_1_72"] = (t.vblanks[71] - t.vblanks[0]) & 0xffff
@@ -463,7 +463,7 @@ def run(rom, case, out):
                       all(b == 1 for _, n, b in t.events if n in ("set_win_tiles","set_bkg_data")))
                 check("HUD writes use bank zero", all(not b for _,n,b in t.events if n == "set_win_tile_xy"))
         elif case == "chords":
-            t.press(["a","b"], 90, 150)
+            t.press(["a","b"], 90, 60)
             check("sole-worker A+B bites once", not cart.workers()[1]["alive"] and
                   len(t.frames("eye_bite_target")) == 1 and cart.row(14).strip() == "ENEMY ANT DEFEATED")
             t.press(["a","up","select"], 3, 150)
