@@ -7,7 +7,7 @@ render=(root/"src/eye_render.c").read_text()
 main=(root/"src/main.c").read_text()
 assert "eye_pack_column(c, tbuf);" in main
 assert "PMAP[" not in main
-assert "eye_fill_span(0, VR * 8, 0);" in render
+assert "eye_blank_column();" in render
 assert "eye_fill_span((uint8_t)a, lb, col);" in render
 assert "else if (e > a) eye_fill_span((uint8_t)a, (uint8_t)e, col);" in render
 def grab(pattern):

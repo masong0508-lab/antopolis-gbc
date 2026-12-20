@@ -8,11 +8,14 @@
 #include "sprite_logic.h"
 #include "eye_surface_detail.h"
 #define W 32
-#define H 32
+#define H W
 #define VX 20
 #define VR 12
 #define VY0 2
 #define VN 24
+#if W != 32 || H != 32 || VR * 8 != 96
+#error Revisit the ANT.EYE ray bounds and sky clear for a different geometry.
+#endif
 extern uint8_t hgt[H][W], food[H][W], ph[H][W], occ[H][W], cls[VR * 8], vang;
 // Original signed ray X increment for each of 16 angles and 20 columns.
 // Y is the same table rotated by -90 degrees. Integer arithmetic shifts
@@ -121,6 +124,30 @@ static void eye_fill_span(uint8_t start, uint8_t end, uint8_t color) {
   }
   while (count) { *dst++ = color; --count; }
 }
+/* Every ray starts with 96 sky-class bytes. Keep the fixed-length clear
+   inline to bank 3 instead of routing it through the clipped span loop.
+   Preserve BC explicitly across the assembly boundary. */
+static void eye_blank_column(void) __naked {
+  __asm
+    push bc
+    ld hl, #_cls
+    xor a
+    ld c, #12
+00100$:
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    ld (hl+), a
+    dec c
+    jr nz, 00100$
+    pop bc
+    ret
+  __endasm;
+}
 void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANKED {
   int16_t px = (int16_t)vx * 256 + 128, py = (int16_t)vy * 256 + 128, yt, a, e, rx, ry;
   uint8_t n, x, y, h, o, col, rim, carrying, lim = VR * 8, lb;
@@ -129,11 +156,14 @@ void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANK
   // Same half-cell increments as the former per-column arithmetic.
   rx = eye_ray_increment(angle, c);
   ry = eye_ray_increment((uint8_t)(angle + 12u), c);
-  eye_fill_span(0, VR * 8, 0);
+  eye_blank_column();
   for (n = 1; n <= VN && lim; n++, ++depth_offsets) {
     px += rx; py += ry;
-    if (px < 0 || py < 0 || px >= W * 256 || py >= H * 256) break;
-    x = (uint8_t)(px >> 8); y = (uint8_t)(py >> 8);
+    // At 32×32, either out-of-map high byte has a bit above bit four.
+    // Negative 8.8 values become >=128, and no map read happens first.
+    x = (uint8_t)((uint16_t)px >> 8);
+    y = (uint8_t)((uint16_t)py >> 8);
+    if ((x | y) >= W) break;
     h = hgt[y][x];
     yt = 48 - (*depth_offsets)[(uint8_t)(h + height_bias)];
     lb = lim;
