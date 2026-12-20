@@ -53,12 +53,14 @@ uint8_t hgt[H][W], food[H][W], ph[H][W];
 Ant ant[MAXA]; // same 300 WRAM bytes, now visible to bank-3 occupancy code
 static uint8_t defend_i[2]; // closest home threat indices; refreshed per colony cycle
 uint8_t nestx[2], nesty[2], qhp[2];
-static uint8_t stock[2], ncnt[2], hatched[2];
+uint8_t stock[2];
+static uint8_t ncnt[2], hatched[2];
 // Export the existing cursor bytes for genuine ROM-emulator world-state checks.
 // No new RAM allocation: these also follow the selected first-person worker.
 uint8_t cx, cy;
-static uint8_t mana, tk, over, camx, camy, sandbox, cheat, ff, appr;       // appr = popularity 0-99
-static uint16_t etk;                           // ticks since the last election
+uint8_t mana, appr;                               // live Orders economy snapshot (appr = popularity 0-99)
+static uint8_t tk, over, camx, camy, sandbox, cheat, ff;
+uint16_t etk;                           // ticks since the last election
 static const char *msg; static uint8_t msgt;      // short HUD hint (replaces the QUEEN row for ~1.5 s)
 static int16_t scx, scy;                       // pixel scroll
 static uint16_t seed;
@@ -67,7 +69,8 @@ static uint8_t norec, slotgame, hassave, loadreq; // norec: this game does not c
 static uint16_t gt;                            // game time in ticks (7.5 per second; pause and ant eye do not count)
 // 2 PLAYERS (title: DOWN). mp 0 = one player, 1 = SAME GB (take turns), 2 = LINK CABLE. Black = P1, red = P2.
 // The live player's cursor and mana sit in cx/cy/mana, the other player's in ocx/ocy/omana; swp() trades them.
-static uint8_t mp, me, pl, ocx, ocy, omana, lkl;   // me = this GB's colour on a link, pl = whose cursor is live, lkl = cable lost
+uint8_t mp, pl;
+static uint8_t me, ocx, ocy, omana, lkl;   // me = this GB's colour on a link, pl = whose cursor is live, lkl = cable lost
 static uint16_t tt;                                // SAME GB: sys_time when this turn ends
 #define TURN 1800                                  // 30 s turns
 typedef struct { uint8_t prv, lst, rp, su, sl; } Pad;   // one player's key state: previous keys, held dirs, repeat, SELECT used, SELECT before
@@ -90,9 +93,12 @@ static const char *const DNAME[3] = {"EASY  ", "NORMAL", "HARD  "};
 static uint8_t diff, gdiff;                    // chosen difficulty and active difficulty
 uint8_t mapsel, gmap;                           // title MAP choice and the map in play (0 random, 1.. hand-made)
 void title_map_tiles(uint8_t m, uint8_t *out) BANKED;
+void colony_orders_tiles(uint8_t *out) BANKED;
+uint16_t colony_guide_tiles(uint8_t top, uint8_t *out) BANKED;
 void hand_map_load(uint8_t m, uint8_t terrain, uint8_t hgt[32][32],
                    uint8_t food[32][32], uint8_t nx[2], uint8_t ny[2]) BANKED;
-static uint8_t trk, drn, hcost[2], thr[2], qmax[2], fcost, mana_start;
+uint8_t hcost[2], fcost;
+static uint8_t trk, drn, thr[2], qmax[2], mana_start;
 // Perks remain the same six persistent bits and use identical save data.
 static uint8_t perk, pend, pa, pb;
 void rules_build(uint8_t difficulty,uint8_t owned,uint8_t out[10]) BANKED;
@@ -174,33 +180,27 @@ static void title_logo(uint8_t x0, uint8_t y0) {
 
 // ---------- pause / help: a scrolling text list on window rows 3-15 (UP/DOWN scrolls); '#' marks a gold heading ----------
 #define HR 13                                      // help lines visible at once
-extern const char HELP2[], TCARD2[];             // ROM bank 2 (src/text2.c)
+extern const char TCARD2[];             // ROM bank 2 (src/text2.c)
 static uint8_t htop, hlines;                       // first visible line, total lines
 static uint16_t hdp;                               // which visible rows currently have the gold palette
 static void help_draw(void) {
-  const char *s = (const char *)tbuf; uint8_t n = 0, r; uint16_t hd = 0;
-  while (*s) {
-    if (n >= htop && n < htop + HR) {
-      r = n - htop;
-      if (*s == '#') { s++; hd |= (uint16_t)1 << r; }
-      s = put_line(3 + r, s);
-    } else while (*s++ != '\n');
-    n++;
-  }
-  hlines = n;
+  uint8_t r; uint16_t hd;
+  disable_interrupts(); hd = colony_guide_tiles(htop, tbuf); enable_interrupts();
+  set_win_tiles(0, 3, 20, HR, tbuf);
+  hlines = tbuf[260];
+  set_win_tiles(15, 2, 5, 1, tbuf + 261);
   for (r = 0; r < HR; r++) if (((hd ^ hdp) >> r) & 1) attr(0, 3 + r, 20, ((hd >> r) & 1) ? 2 : 1);
   hdp = hd;
-  put_num(15, 2, htop + HR); put_char(17, 2, '/'); put_num(18, 2, n);      // last visible line / total
 }
 static void win_clear(void); // the pause command screen clears its own window
 static void help_open(void) {
-  htop = 0; text2(HELP2, 0);
+  htop = 0;
   // The old screen left the in-game HUD above the help text, like a broken
   // overlay. Make this a dedicated window panel and restore HUD on resume.
   win_clear();
   put_str(3, 0, "COLONY COMMAND"); attr(0, 0, 20, 2);
   for (uint8_t n=0;n<20;++n) set_win_tile_xy(n, 1, UI_SEPARATOR);
-  attr(0, 1, 20, 2);
+  attr(0, 1, 20, 2); put_str(0, 1, "SELECT: ORDERS");
   put_str(0, 2, "PAUSED"); put_str(7, 2, DNAME[gdiff]); attr(0, 2, 20, 2);
   put_line(16, "A:SAVE  B TWICE:QUIT");
   put_str(0, 17, "START:GO U/D L/R PG"); attr(0, 16, 20, 2);
@@ -210,10 +210,28 @@ static void help_scroll(int8_t d) {
   uint8_t t = ant_help_next_top(htop, hlines, d);
   if (t != htop) { htop = t; help_draw(); }
 }
-static void win_clear(void) {                      // blank text, white palette everywhere
-  uint8_t x, y;
-  for (y = 0; y < 18; y++) for (x = 0; x < 20; x++) set_win_tile_xy(x, y, FT);
-  for (y = 0; y < 18; y++) attr(0, y, 20, 1);
+// Reuse the already linked rectangular uploader instead of adding the
+// separate GBDK fill routine (which exhausts fixed ROM and bank-0 HOME).
+static void win_rows(uint8_t row, uint8_t count, uint8_t tile) {
+  uint8_t line[20];
+  memset(line, tile, sizeof line);
+  do { set_win_tiles(0, row++, 20, 1, line); } while (--count);
+}
+static void help_tab(uint8_t orders) {
+  if (orders) {
+    disable_interrupts(); colony_orders_tiles(tbuf); enable_interrupts();
+    set_win_tiles(0, 3, 20, HR, tbuf);
+    VBK_REG = VBK_ATTRIBUTES; win_rows(3, HR, 1); VBK_REG = VBK_TILES;
+    attr(0, 3, 20, 2); hdp = 1;
+    put_str(0, 1, "SELECT: GUIDE ");
+  } else {
+    help_draw();
+    put_str(0, 1, "SELECT: ORDERS");
+  }
+}
+static void win_clear(void) {                      // blank tiles, white palette; retain 20x18 bounds
+  win_rows(0, 18, FT);
+  VBK_REG = VBK_ATTRIBUTES; win_rows(0, 18, 1); VBK_REG = VBK_TILES;
   hdp = 0;
 }
 static void say(const char *m) { msg = m; msgt = 12; }
@@ -1742,7 +1760,7 @@ static void play(void) {
     p = (k | k1) & ~prev; prev = k | k1;   // on a link either player can pause or quit, on both GBs at once
     if ((p & J_START) && (k & J_SELECT) && !paused && !mp) { pad[0].su = 1; eye(); continue; }   // SELECT+START: ant eye
     if (p & J_START) {                 // START: pause + help screen
-      paused ^= 1;
+      paused = !paused;
       if (paused) { help_open(); qask = sconf = 0; move_win(7, 0); HIDE_SPRITES; }
       else {
         win_clear(); hdirty = 1; hud();
@@ -1759,7 +1777,8 @@ static void play(void) {
         if (qask) over = 3;
         else { qask = 1; sconf = 0; put_line(16, "B AGAIN: QUIT"); }
       }
-      dirs = (k | k1) & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
+      if (p & J_SELECT) { paused ^= 3; help_tab(paused == 2); }
+      dirs = paused == 1 ? (k | k1) & (J_UP | J_DOWN | J_LEFT | J_RIGHT) : 0;
       if (dirs != last) { rep = 0; last = dirs; }
       if (dirs) {
         if (rep == 0 || (rep >= 12 && !(rep & 3)))

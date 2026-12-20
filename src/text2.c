@@ -1,7 +1,8 @@
-// Text that lives in ROM bank 2 (copied into RAM by text2() in main.c before it is shown): frees room in the fixed 32 KB.
+// ROM bank 2 text frees room in the fixed 32 KB. Guide rows are packed
+// directly in bank 2; tutorial/scenery still use text2() to copy to scratch.
 #pragma bank 2
-// Help is copied whole into tbuf[640]; keep all lines <= 20 GBC cells.
-// tools/test_help_text.py enforces both limits before a ROM may ship.
+// Keep guide rows within 20 GBC cells; tools/test_help_text.py verifies
+// line widths, guide headings, and the packed source text budget.
 const char HELP2[] =
   "#YOUR MISSION\n"
   "SAVE YOUR QUEEN\n"

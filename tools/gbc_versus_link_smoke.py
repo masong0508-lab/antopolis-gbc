@@ -46,7 +46,7 @@ class Cable:
             pass
 
 
-def run(host_rom, guest_rom, bad_map):
+def run(host_rom, guest_rom, bad_map, orders_rom=None):
     cable = Cable(bad_map)
     lobby = Barrier(2)
 
@@ -91,6 +91,31 @@ def run(host_rom, guest_rom, bad_map):
             c.press("right" if host else "left", 12, 8)
             delta = (mem[cx] - before) * (1 if host else -1)
             assert delta > 0, (host, before, mem[cx])
+            if orders_rom:
+                def paired_press(key):
+                    if host:
+                        c.pyboy.button_press(key)
+                    c.tick(18)
+                    if host:
+                        c.pyboy.button_release(key)
+                    c.tick(40)
+                paired_press("start")
+                assert "COLONY COMMAND" in c.row(0), c.row(0)
+                paired_press("select")
+                if rom == orders_rom:
+                    assert c.row(3).strip() == "COLONY ORDERS", c.row(3)
+                    assert "THE SPIRAL" in c.row(4), c.row(4)
+                    assert ("BLACK" if host else "RED") in c.row(7), c.row(7)
+                else:
+                    assert "YOUR MISSION" in c.row(3), c.row(3)
+                paired_press("start")
+                assert mem[0xFF4A] == 128
+                before = mem[cx]
+                c.press("left" if host else "right", 12, 8)
+                assert mem[cx] != before
+                c.tick(160)
+                assert mem[0xFF4A] == 128 and mem[sym(rom, "gmap")] == 5
+
         finally:
             c.pyboy.stop(save=False)
 
@@ -106,12 +131,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("rom", type=Path)
     ap.add_argument("--legacy-guest", type=Path)
+    ap.add_argument("--orders", action="store_true", help="also exercise Orders pause/resume through the cable")
     args = ap.parse_args()
-    run(args.rom, args.rom, False)
+    orders = args.rom if args.orders else None
+    run(args.rom, args.rom, False, orders)
     run(args.rom, args.rom, True)
     if args.legacy_guest:
-        run(args.rom, args.legacy_guest, False)
-        run(args.legacy_guest, args.rom, False)
+        run(args.rom, args.legacy_guest, False, orders)
+        run(args.legacy_guest, args.rom, False, orders)
     print("GBC linked ROMs PASS: both receive host Spiral + Hard, both cursors move, invalid map leaves guest setup intact"
           + ("; both mixed-build host pairings also pass." if args.legacy_guest else "."))
 

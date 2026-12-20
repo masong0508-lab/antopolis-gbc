@@ -59,10 +59,12 @@ jobs:
         run: python3 -u tools/gbc_versus_map_smoke.py build/empire-ants.gbc --out build/versus-map
       - name: Restore colony HUD through action and modifier transitions
         run: python3 -u tools/gbc_colony_hud_smoke.py build/empire-ants.gbc --out build/colony-hud
+      - name: Verify live colony Orders and batched pause-screen clears
+        run: python3 -u tools/gbc_orders_smoke.py build/empire-ants.gbc --out build/colony-orders
       - name: Read scenario briefs in the Solo and Versus menus
         run: python3 -u tools/gbc_map_brief_smoke.py build/empire-ants.gbc --out build/map-brief
       - name: Connect two ROMs and reject invalid link setup
-        run: python3 -u tools/gbc_versus_link_smoke.py build/empire-ants.gbc
+        run: python3 -u tools/gbc_versus_link_smoke.py build/empire-ants.gbc --orders
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,6 +81,7 @@ jobs:
             build/versus-map
             build/map-brief
             build/colony-hud
+            build/colony-orders
           if-no-files-found: warn
 
 

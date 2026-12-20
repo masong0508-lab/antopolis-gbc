@@ -1,3 +1,12 @@
+## BIP 12: Colony Orders (GBC)
+
+While paused, press **Select** to switch between the scrollable Guide and
+live Colony Orders. The card shows the playing map and its route tip,
+own/rival queen health, food and mana, live hatch/flood costs, and the
+next vote in Solo. Guide position and save or quit confirmations are
+kept when switching. In Versus the card names your own colony and omits
+the election clock.
+
 ## BIP 11: colony HUD recovery (GBC)
 
 Action feedback can briefly replace the held Select shortcut guide, then

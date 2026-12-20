@@ -272,8 +272,11 @@ def main():
             raise AssertionError("Pause guide failed to open")
         if tile0(3, 0) != glyph("C") or tile0(0, 0) != 136:
             raise AssertionError("Pause guide did not clear old HUD and draw command header")
-        if tile0(0, 1) != 203:
-            raise AssertionError("Command screen divider is missing")
+        tab_label = "SELECT: ORDERS"
+        if any(tile0(i, 1) != glyph(letter) for i, letter in enumerate(tab_label)):
+            raise AssertionError("Command screen lost its Orders tab prompt")
+        if any(tile0(i, 1) != 203 for i in range(len(tab_label), 20)):
+            raise AssertionError("Command screen divider is missing after the tab prompt")
         # Verify the shipped mission-first help text, not an obsolete
         # START HERE heading from the prior cartridge revision.
         top_help_tile = tile0(0, 3)

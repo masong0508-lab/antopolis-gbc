@@ -12,24 +12,26 @@ void hand_map_name(uint8_t m, char *out) BANKED;
 static void map_text(uint8_t *out, const char *s, uint8_t width) {
   char c;
   while (width--) {
-    c = *s;
+    c = *s == '\n' ? 0 : *s;
     if (c) ++s;
     if (c >= 'A' && c <= 'Z') *out++ = (uint8_t)(MAP_FONT_TILE + 11 + (c - 'A'));
     else if (c >= '0' && c <= '9') *out++ = (uint8_t)(MAP_FONT_TILE + 1 + (c - '0'));
     else if (c == ':') *out++ = MAP_FONT_TILE + 37;
+    else if (c == '!') *out++ = MAP_FONT_TILE + 38;
     else if (c == '/') *out++ = MAP_FONT_TILE + 39;
     else *out++ = MAP_FONT_TILE;
   }
 }
 
+static const char tips[MAP_COUNT][17] = {
+    "SCOUT BERRIES", "RAISE A CROSSING", "GUARD THE LINKS", "USE SAND LANES",
+    "GUARD MID BRIDGE", "CLIMB SAND RAMPS", "LINK THE ISLANDS"
+  };
+
 void title_map_tiles(uint8_t m, uint8_t *out) BANKED {
   static const char briefs[MAP_COUNT][19] = {
     "A NEW WORLD", "CROSS THE MOAT", "ISLAND CAUSEWAYS", "WINDING PASSAGES",
     "NARROW CROSSING", "FOLLOW THE SPIRAL", "HOP BETWEEN PONDS"
-  };
-  static const char tips[MAP_COUNT][17] = {
-    "SCOUT BERRIES", "RAISE A CROSSING", "GUARD THE LINKS", "USE SAND LANES",
-    "GUARD MID BRIDGE", "CLIMB SAND RAMPS", "LINK THE ISLANDS"
   };
   char name[11];
   if (m >= MAP_COUNT) m = 0;
@@ -41,4 +43,84 @@ void title_map_tiles(uint8_t m, uint8_t *out) BANKED {
   out[57] = (uint8_t)(MAP_FONT_TILE + 2 + m);
   out[58] = MAP_FONT_TILE + 39;
   out[59] = MAP_FONT_TILE + 1 + MAP_COUNT;
+}
+
+// Read-only access to the currently paused colony. No off-screen ticking,
+// save fields, or messages are changed by preparing these 13 tile rows.
+extern uint8_t gmap, mp, pl, qhp[2], stock[2], mana, appr, hcost[2], fcost;
+extern uint16_t etk;
+
+#define OROW(y) (out + ((y) - 3) * MAP_ROW)
+static void num2(uint8_t *out, uint8_t n) {
+  uint8_t tens = 0;
+  if (n > 99u) n = 99u;
+  // Division helpers are in fixed-call bank 1, not visible in bank 2.
+  while (n >= 10u) { n -= 10u; ++tens; }
+  out[0] = tens ? (uint8_t)(MAP_FONT_TILE + 1 + tens) : MAP_FONT_TILE;
+  out[1] = (uint8_t)(MAP_FONT_TILE + 1 + n);
+}
+static uint8_t vote_secs(void) {
+  uint16_t step;
+  uint8_t seconds = 0;
+  if (etk >= 450u) return 0;
+  step = ((450u - etk) << 1) + 14u;
+  while (step >= 15u) { step -= 15u; ++seconds; }
+  return seconds;
+}
+
+extern const char HELP2[];
+uint16_t colony_guide_tiles(uint8_t top, uint8_t *out) BANKED {
+  const char *s = HELP2;
+  uint8_t n = 0, r = 0, *row = out;
+  uint16_t gold = 0;
+  while (*s) {
+    if (n >= top && r < 13u) {
+      if (*s == '#') { ++s; gold |= (uint16_t)1u << r; }
+      map_text(row, s, MAP_ROW); row += MAP_ROW;
+      ++r;
+    }
+    while (*s && *s != '\n') ++s;
+    if (*s) ++s;
+    ++n;
+  }
+  while (r < 13u) { map_text(row, "", MAP_ROW); row += MAP_ROW; ++r; }
+  out[260] = n;
+  num2(out + 261, top + 13u);
+  out[263] = MAP_FONT_TILE + 39;
+  num2(out + 264, n);
+  return gold;
+}
+
+void colony_orders_tiles(uint8_t *out) BANKED {
+  char name[11];
+  uint8_t m = gmap < MAP_COUNT ? gmap : 0;
+  uint8_t i = pl & 1u;
+  hand_map_name(m, name);
+  map_text(OROW(3), "COLONY ORDERS", MAP_ROW);
+  map_text(OROW(4), "MAP:", 5);
+  map_text(OROW(4) + 5, name, MAP_ROW - 5);
+  map_text(OROW(5), tips[m], MAP_ROW);
+  map_text(OROW(6), "", MAP_ROW);
+  map_text(OROW(7), i ? "YOU ARE RED" : "YOU ARE BLACK", MAP_ROW);
+  map_text(OROW(8), "QUEENS YOU 0 FOE 0", MAP_ROW);
+  OROW(8)[11] = (uint8_t)(MAP_FONT_TILE + 1 + qhp[i]);
+  OROW(8)[17] = (uint8_t)(MAP_FONT_TILE + 1 + qhp[i ^ 1]);
+  map_text(OROW(9), "MANA    FOOD", MAP_ROW);
+  num2(OROW(9) + 5, mana);
+  num2(OROW(9) + 13, stock[i]);
+  map_text(OROW(10), "HATCH NEEDS 0 FOOD", MAP_ROW);
+  OROW(10)[12] = (uint8_t)(MAP_FONT_TILE + 1 + hcost[i]);
+  map_text(OROW(11), "FLOOD COST 0 MANA", MAP_ROW);
+  OROW(11)[11] = (uint8_t)(MAP_FONT_TILE + 1 + fcost);
+  map_text(OROW(12), "RAISE OR LOWER 1 MP", MAP_ROW);
+  if (mp) {
+    map_text(OROW(13), "VERSUS: NO ELECTION", MAP_ROW);
+    map_text(OROW(14), "KEEP YOUR QUEEN SAFE", MAP_ROW);
+  } else {
+    map_text(OROW(13), "APPROVAL", MAP_ROW);
+    num2(OROW(13) + 9, appr);
+    map_text(OROW(14), "VOTE IN    GAME SEC", MAP_ROW);
+    num2(OROW(14) + 8, vote_secs());
+  }
+  map_text(OROW(15), "DEFEAT THE RIVAL", MAP_ROW);
 }
