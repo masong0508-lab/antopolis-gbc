@@ -124,3 +124,29 @@ void colony_orders_tiles(uint8_t *out) BANKED {
   }
   map_text(OROW(15), "DEFEAT THE RIVAL", MAP_ROW);
 }
+
+// Same GB is local pass-and-play: show the incoming player's read-only
+// snapshot before accepting START, with no further world or turn ticks.
+void colony_handoff_tiles(uint8_t *out) BANKED {
+  char name[11];
+  uint8_t m = gmap < MAP_COUNT ? gmap : 0;
+  uint8_t side = pl & 1u, x;
+  hand_map_name(m, name);
+  for (x = 0; x < MAP_ROW; ++x) OROW(3)[x] = 203;  // shared separator art
+  map_text(OROW(4), "MAP:", 5);
+  map_text(OROW(4) + 5, name, MAP_ROW - 5);
+  map_text(OROW(5), tips[m], MAP_ROW);
+  map_text(OROW(6), side ? "P2 RED: YOUR TURN" : "P1 BLACK: YOUR TURN", MAP_ROW);
+  map_text(OROW(7), "", MAP_ROW);
+  map_text(OROW(8), "PASS THE GB", MAP_ROW);
+  map_text(OROW(9), "", MAP_ROW);
+  map_text(OROW(10), "PRESS START", MAP_ROW);
+  map_text(OROW(11), "QUEENS YOU 0 FOE 0", MAP_ROW);
+  OROW(11)[11] = (uint8_t)(MAP_FONT_TILE + 1 + qhp[side]);
+  OROW(11)[17] = (uint8_t)(MAP_FONT_TILE + 1 + qhp[side ^ 1]);
+  map_text(OROW(12), "MANA    FOOD", MAP_ROW);
+  num2(OROW(12) + 5, mana);
+  num2(OROW(12) + 13, stock[side]);
+  map_text(OROW(13), "", MAP_ROW);
+  map_text(OROW(14), "HOLD SEL UP: HOME", MAP_ROW);
+}

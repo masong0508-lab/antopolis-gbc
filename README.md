@@ -1,3 +1,10 @@
+## BIP 13: turn handoff briefing (GBC)
+
+In **Same GB** Versus, the pass-the-console card shows the incoming
+colony's resources, both queens, current map and a route tip. Only
+**Start** resumes the new turn. The HUD is rebuilt immediately for the
+incoming player, without a second full-screen clear.
+
 ## BIP 12: Colony Orders (GBC)
 
 While paused, press **Select** to switch between the scrollable Guide and

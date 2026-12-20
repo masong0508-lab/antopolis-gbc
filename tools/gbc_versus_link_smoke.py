@@ -102,7 +102,9 @@ def run(host_rom, guest_rom, bad_map, orders_rom=None):
                 paired_press("start")
                 assert "COLONY COMMAND" in c.row(0), c.row(0)
                 paired_press("select")
-                if rom == orders_rom:
+                # BIP 12 and later all provide Orders; BIP 11 peers do not.
+                # Detect the exact tested ROM capability from the linker file.
+                if "DEF _colony_orders_tiles " in rom.with_suffix(".noi").read_text():
                     assert c.row(3).strip() == "COLONY ORDERS", c.row(3)
                     assert "THE SPIRAL" in c.row(4), c.row(4)
                     assert ("BLACK" if host else "RED") in c.row(7), c.row(7)

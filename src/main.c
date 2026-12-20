@@ -94,6 +94,7 @@ static uint8_t diff, gdiff;                    // chosen difficulty and active d
 uint8_t mapsel, gmap;                           // title MAP choice and the map in play (0 random, 1.. hand-made)
 void title_map_tiles(uint8_t m, uint8_t *out) BANKED;
 void colony_orders_tiles(uint8_t *out) BANKED;
+void colony_handoff_tiles(uint8_t *out) BANKED;
 uint16_t colony_guide_tiles(uint8_t top, uint8_t *out) BANKED;
 void hand_map_load(uint8_t m, uint8_t terrain, uint8_t hgt[32][32],
                    uint8_t food[32][32], uint8_t nx[2], uint8_t ny[2]) BANKED;
@@ -1733,12 +1734,16 @@ static void pin(uint8_t k, Pad *d) {               // one player's controls (the
 }
 static void pass_card(void) {                      // SAME GB: the turn goes to the other player
   win_clear();
-  put_str(0, 6, pl ? "P2 RED: YOUR TURN" : "P1 BLACK: YOUR TURN"); attr(0, 6, 19, 2);
-  put_str(0, 8, "PASS THE GB");
-  put_str(0, 10, "PRESS START");
+  disable_interrupts(); colony_handoff_tiles(tbuf); enable_interrupts();
+  set_win_tiles(0, 3, 20, 12, tbuf);
+  attr(0, 6, 20, 2);
   HIDE_SPRITES; move_win(7, 0);
   waitpadup(); while (!(joypad() & J_START)) vsync(); waitpadup();
-  win_clear(); hdirty = 1; memset(pad, 0, sizeof pad);
+  // The screen clear leaves the HUD rows blank; the card starts at row 3.
+  // Rebuild it now without clearing 16 hidden rows or leaking old hints.
+  tt = sys_time + TURN;
+  msgt = 0; hdirty = 1; memset(pad, 0, sizeof pad);
+  hud();
   move_win(7, 128); SHOW_SPRITES;
 }
 
@@ -1798,7 +1803,7 @@ static void play(void) {
       pin(k, &pad[0]); swp(); pin(k1, &pad[1]);
       if (!me) swp();
     } else pin(k, &pad[pl]);
-    if (mp == 1 && (int16_t)(sys_time - tt) >= 0) { swp(); pass_card(); tt = sys_time + TURN; }
+    if (mp == 1 && (int16_t)(sys_time - tt) >= 0) { swp(); pass_card(); }
     if (tut && (cx != lcx || cy != lcy)) { tev |= 1; lcx = cx; lcy = cy; }
     if (tut && (tev & TEV[tut - 1])) { sfx_mana(); tut++; tut_enter(); }     // task done: next lesson
     if (cheat) { mana = MANA_MAX; stock[0] = 99; appr = 99; }

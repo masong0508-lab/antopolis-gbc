@@ -59,6 +59,8 @@ jobs:
         run: python3 -u tools/gbc_versus_map_smoke.py build/empire-ants.gbc --out build/versus-map
       - name: Restore colony HUD through action and modifier transitions
         run: python3 -u tools/gbc_colony_hud_smoke.py build/empire-ants.gbc --out build/colony-hud
+      - name: Play both Same GB turns and verify the incoming handoff card
+        run: python3 -u tools/gbc_handoff_smoke.py build/empire-ants.gbc --out build/handoff
       - name: Verify live colony Orders and batched pause-screen clears
         run: python3 -u tools/gbc_orders_smoke.py build/empire-ants.gbc --out build/colony-orders
       - name: Read scenario briefs in the Solo and Versus menus
@@ -82,6 +84,7 @@ jobs:
             build/map-brief
             build/colony-hud
             build/colony-orders
+            build/handoff
           if-no-files-found: warn
 
 
