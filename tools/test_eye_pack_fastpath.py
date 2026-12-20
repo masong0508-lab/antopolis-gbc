@@ -4,7 +4,8 @@ from pathlib import Path
 s=Path('src/eye_render.c').read_text()
 a=s.split('void eye_pack_column(',1)[1].split('void eye_animate_walkers(',1)[0]
 assert 'if (r < 3u && !(row[0]' in a, "pure sky still iterates over eight palette classes"
-assert a.index('EYE_SKY_TILES[r]') < a.index('for (k = 0; k < 8u; ++k)')
-assert 'm |= EYE_PRIORITY[row[k]];' in a, "mixed rows still use a chain of class branches"
+assert a.index('EYE_SKY_TILES[r]') < a.index('eye_tile_palette(row)')
+assert 'p = eye_tile_palette(row);' in a, "live packer must call the direct palette scanner"
+assert 'ant20_pal_entity:' in s and 'ret c' in s, "expected bounded native palette loop"
 assert '*attrs++ = 15u' in a
-print("Pure sky uses the direct baked path; mixed rows use an exact priority table")
+print("Pure sky uses the direct baked path; mixed rows use the bounded native palette scanner")

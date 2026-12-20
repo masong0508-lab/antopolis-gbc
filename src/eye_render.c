@@ -102,8 +102,52 @@ static const uint8_t EYE_SKY_TILES[3][16] = {
   {0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0, 0xFF,0xAA, 0xFF,0xAA},
   {0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF}
 };
-// Land, water, entity and pheromone flags for original classes 0..10.
-static const uint8_t EYE_PRIORITY[11] = {0,0,0,0,1,2,2,2,4,2,2};
+/* Scan eight classes directly from the advancing row pointer. Ground
+   classes 0..3 take one comparison; an entity ends the scan immediately.
+   If there is no entity: scent (8) outranks water (4), then terrain.
+   SDCC SM83 ABI v1 passes a pointer in DE and returns a byte in A. */
+#ifdef __SDCC
+static uint8_t eye_tile_palette(const uint8_t *row) __sdcccall(1) __naked {
+  __asm
+    ld b, #8
+    ld c, #0
+ant20_pal_next:
+    ld a, (de)
+    inc de
+    cp a, #4
+    jr c, ant20_pal_continue
+    jr z, ant20_pal_water
+    cp a, #8
+    jr nz, ant20_pal_entity
+    set 1, c
+    jr ant20_pal_continue
+ant20_pal_water:
+    set 0, c
+ant20_pal_continue:
+    dec b
+    jr nz, ant20_pal_next
+    ld a, c
+    cp a, #2
+    ret c
+    ld a, #3
+    ret
+ant20_pal_entity:
+    ld a, #2
+    ret
+  __endasm;
+}
+#else
+static uint8_t eye_tile_palette(const uint8_t *row) {
+  uint8_t i, m = 0;
+  for (i = 0; i < 8; i++) {
+    uint8_t v = row[i];
+    if (v == 4) m |= 1;
+    else if (v == 8) m |= 2;
+    else if (v > 4) return 2;
+  }
+  return m >= 2 ? 3 : m;
+}
+#endif
 static const uint8_t PMAP[5][32] = {
   {0,0,255,0,0,255,255,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
   {0,0,0,255,255,255,255,255,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
@@ -308,7 +352,7 @@ void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANK
    16-byte palette stride avoid repeated indexing and multiplication.
    Run in ROM3 with audio IRQs masked; caller alone writes VRAM. */
 void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED {
-  uint8_t r, k, v, p, m, lo, hi;
+  uint8_t r, k, v, p, lo, hi;
   uint8_t *t = tcol, *attrs = scratch + 504u;
   const uint8_t *row = cls, *palette;
   const uint8_t *antennae = scratch + ((uint16_t)c << 4) + ((uint16_t)c << 3);
@@ -323,12 +367,7 @@ void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED {
       *attrs++ = 15u; // VRAM bank 1, sky palette 7.
       continue;
     }
-    m = 0;
-    for (k = 0; k < 8u; ++k) {
-      m |= EYE_PRIORITY[row[k]];
-      if (m & 2u) break;  // highest priority: no later class can change p
-    }
-    p = (m & 2) ? 2 : (m & 4) ? 3 : (m & 1) ? 1 : 0;
+    p = eye_tile_palette(row);
     if (p == 0 && r < 3 && row[7] == 0) p = 4;
     palette = PMAP[p];
     /* One loop per palette class, so each pixel tests only what can apply

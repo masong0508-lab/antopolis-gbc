@@ -11,15 +11,15 @@ static void blank(char *b){uint8_t i;for(i=0;i<20;i++)b[i]=' ';b[20]=0;}
 static void field(char *b,uint8_t x,const char *s){while(*s&&x<20)b[x++]=*s++;}
 // Feedback codes are shared with the fixed-bank input loop:
  // 1 blocked, 2 picked up, 3 delivered, 4 missed, 5 enemy,
- // 6 queen damaged, 7 protected tutorial/sandbox queen, 8 no other worker.
+ // 6 queen damaged, 7 protected tutorial/sandbox queen, 8 no other worker, 9 quick scent.
 void eye_ui_notice(char *b,uint8_t result) BANKED {
-  static const char *const messages[9]={
+  static const char *const messages[10]={
     "", "BLOCKED: TURN FIRST", "FOOD PICKED UP", "FOOD DELIVERED",
     "NO ENEMY IN REACH", "ENEMY ANT DEFEATED", "RED QUEEN DAMAGED",
-    "PRACTICE QUEEN SAFE", "NO OTHER WORKER"
+    "PRACTICE QUEEN SAFE", "NO OTHER WORKER", "SCENT MARKED"
   };
   blank(b);
-  if(result<9) field(b,0,messages[result]);
+  if(result<10) field(b,0,messages[result]);
 }
 // The existing controls row acknowledges stationary scent immediately.
 // The caller updates it only when SELECT changes, using existing scratch.

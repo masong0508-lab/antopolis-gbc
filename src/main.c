@@ -1394,7 +1394,7 @@ enum { EYE_HELD, EYE_PRESSED, EYE_HANDLED };
 #define EYE_DPAD (J_LEFT | J_RIGHT | J_UP | J_DOWN)
 static void eye_sample(uint8_t *input) {
   uint8_t k = joypad();
-  input[EYE_PRESSED] |= (k & ~input[EYE_HELD]) & (J_A | J_B | J_START | EYE_DPAD);
+  input[EYE_PRESSED] |= (k & ~input[EYE_HELD]) & (J_A | J_B | J_START | J_SELECT | EYE_DPAD);
   input[EYE_HELD] = k;
 }
 
@@ -1601,15 +1601,18 @@ static void eye(void) {                              // pilot a black ant; food,
       }
       if (over) break;
     }
-    if ((k & J_SELECT) && ph[vy][vx] != 255) {
+    if (((k | input[EYE_PRESSED]) & J_SELECT) && ph[vy][vx] != 255) {
       ph[vy][vx] = 255;
-      if (!go) go = 2;                 // one sweep for a changed scent tile, not every held frame
+      if (!go) {
+        if (!(k & J_SELECT)) notice = 9; // brief tap: confirm without leaving SCENT ON
+        go = 2;                          // redraw once, only for changed scent
+      }
     }
     // A press sampled during the ray work can finish before the handled
     // sample. Let an actual held direction win, otherwise consume one tap.
     dirs = k & EYE_DPAD;
     if (!dirs) dirs = input[EYE_PRESSED] & EYE_DPAD;
-    if (((k ^ input[EYE_HANDLED]) | input[EYE_PRESSED]) & EYE_DPAD) rep = 0;
+    if (((k ^ input[EYE_HANDLED]) & EYE_DPAD) || (input[EYE_PRESSED] & dirs)) rep = 0;
     input[EYE_HANDLED] = k;
     if (dirs) {
       if (rep == 0 || (rep >= 8 && !(rep & 3))) {

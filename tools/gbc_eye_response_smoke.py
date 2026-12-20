@@ -24,6 +24,9 @@ REQUIRED_HOOKS = {
     "double-a": ("eye_occ_pair",),
     "tap-turn": ("view_col",),
     "tap-walk": ("view_col", "eye_occ_pair"),
+    "tap-scent": ("view_col", "eye_ui_notice"),
+    "repeat-cross-tap": ("view_col", "eye_ui_ahead"),
+    "scent-exit-priority": ("view_col",),
     "chords": ("eye_bite_target",),
 }
 
@@ -82,7 +85,7 @@ class Trace:
                         (line.split() for line in symbol_path.read_text().splitlines()
                          if line.startswith("DEF "))}
         required = ["_sys_time", *("_" + name for name in REQUIRED_HOOKS.get(case, ()))]
-        if case in ("no-ray", "repeat", "turn", "turn-held", "tap-turn", "tap-walk"):
+        if case in ("no-ray", "repeat", "turn", "turn-held", "tap-turn", "tap-walk", "tap-scent", "repeat-cross-tap"):
             required.append("_vang")
         missing = [name for name in required if name not in self.symbols]
         if missing:
@@ -292,6 +295,44 @@ def run(rom, case, out):
                 check("one real worker move", len(t.frames("eye_occ_pair")) == 1)
                 expected = [(c,x,10,1,1) for x in (10,11) for c in range(20)]
             check("both complete captured poses", t.rays == expected)
+        elif case == "tap-scent":
+            t.press(["left"], 2, 0)
+            # Only one sample in the rendered slice sees SELECT.
+            t.arm = [0x40, 0, 0, 0, 0, 0]
+            t.tick(180)
+            check("scent pulse reached sampling", t.arm is None and not t.inject)
+            check("short SELECT marked the actual worker tile", cart.tile("ph",10,10)==255)
+            check("short stationary scent leaves worker and facing put",
+                  cart.cursor()==[10,10] and cart.pyboy.memory[t.symbols["_vang"]]==15)
+            check("quick scent confirmed on HUD", cart.row(14).strip()=="SCENT MARKED")
+            check("released scent never sticks ON", cart.row(17).strip()=="SEL SCENT  START MAP")
+            check("one redraw of the same current pose on changed scent",
+                  t.rays == [(c,10,10,1,15) for _ in range(2) for c in range(20)])
+        elif case == "scent-exit-priority":
+            t.press(["left"],2,0)
+            before = cart.tile("ph",10,10)
+            t.arm = [0xC0, 0, 0, 0, 0, 0]  # SELECT + START pulse
+            for _ in range(180):
+                t.tick(1)
+                if t.map_frame is not None: break  # before later colony updates can lay scent
+            check("exit and scent pulse reached sampling", t.arm is None and not t.inject)
+            record["first_map_frame"] = t.map_frame
+            record["scent_on_exit"] = [before, cart.tile("ph",10,10)]
+            check("START exits before buffered scent", t.map_frame is not None
+                  and cart.tile("ph",10,10)==before)
+        elif case == "repeat-cross-tap":
+            t.arm = [0x02, 0, 0, 0, 0, 0]  # LEFT tap while RIGHT remains held
+            cart.pyboy.button_press("right")
+            for _ in range(200):
+                t.tick(1)
+                if cart.pyboy.memory[t.symbols["_vang"]] == 3:
+                    break
+            cart.pyboy.button_release("right")
+            t.tick(200)
+            check("cross-tap reached sampling", t.arm is None and not t.inject)
+            check("released opposite tap does not accelerate held repeat",
+                  t.heading_at_ray == [0,16,24])
+            record["heading_at_ray"] = t.heading_at_ray
         elif case in SLICE_CASES:
             # RIGHT on relative frames 1–2. Action entirely inside frames 5–7.
             t.press(["right"], 2, 2)
@@ -352,7 +393,7 @@ def run(rom, case, out):
     return record
 
 
-CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk")
+CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk","tap-scent","repeat-cross-tap","scent-exit-priority")
 
 
 def main():

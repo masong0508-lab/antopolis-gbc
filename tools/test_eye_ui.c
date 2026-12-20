@@ -37,7 +37,7 @@ int main(void) {
   static const char *const actions[] = {
     "", "BLOCKED: TURN FIRST", "FOOD PICKED UP", "FOOD DELIVERED",
     "NO ENEMY IN REACH", "ENEMY ANT DEFEATED", "RED QUEEN DAMAGED",
-    "PRACTICE QUEEN SAFE", "NO OTHER WORKER"
+    "PRACTICE QUEEN SAFE", "NO OTHER WORKER", "SCENT MARKED"
   };
   unsigned i;
   for (i=0; i<11; ++i) {
@@ -53,7 +53,7 @@ int main(void) {
       assert(row[21]==headings[i][0] && row[22]==headings[i][1] && row[23]==0);
     }
   }
-  for (i=0; i<9; ++i) {
+  for (i=0; i<10; ++i) {
     eye_ui_notice(row, (uint8_t)i);
     expect(actions[i]);
   }
