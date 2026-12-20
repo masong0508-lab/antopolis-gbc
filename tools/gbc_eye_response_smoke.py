@@ -81,6 +81,8 @@ class Trace:
         self.map_frame = None
         self.exit_scent = []
         self.watch_eye_exit = False
+        self.exit_trace = None
+        self.start_edge = None
         self.vblanks = []
         self.rays = []
         self.heading_at_ray = []
@@ -118,11 +120,22 @@ class Trace:
     def eye_exit(self, _):
         if self.watch_eye_exit and not self.exit_scent:
             self.exit_scent.append(self.cart.tile("ph",10,10))
+            if self.start_edge is not None:
+                cycles, event_index = self.start_edge
+                self.exit_trace = {
+                    "sample_to_release_fence_guest_cycles": self.cart.pyboy._cycles() - cycles,
+                    "work_after_start": dict(Counter(name for _,name,_ in self.events[event_index:]
+                        if name in ("view_col", "eye_pack_column", "set_bkg_data"))),
+                    "vram_bank_at_release_fence": self.cart.pyboy.memory[0xff4f] & 1,
+                }
 
     def joypad_ret(self, _):
         if self.inject:
             regs = self.cart.pyboy.register_file
-            regs.A = regs.A | self.inject.pop(0)
+            pulse = self.inject.pop(0)
+            regs.A = regs.A | pulse
+            if self.watch_eye_exit and pulse & 0x80:
+                self.start_edge = (self.cart.pyboy._cycles(), len(self.events))
 
     def hook(self, name):
         if name == "view_col":
@@ -350,7 +363,7 @@ def run(rom, case, out):
             t.press(["left"],2,0)
             before = cart.tile("ph",10,10)
             t.watch_eye_exit = True
-            t.arm = [0xC0, 0, 0, 0, 0, 0]  # SELECT + START pulse
+            t.arm = [0xC0]  # one SELECT + START pulse, at the first sample
             for _ in range(180):
                 t.tick(1)
                 if t.map_frame is not None: break
@@ -361,6 +374,11 @@ def run(rom, case, out):
             record["scent_after_return_frame"] = cart.tile("ph",10,10)
             check("START exits before buffered scent", t.map_frame is not None
                   and t.exit_scent == [before])
+            record["exit_trace"] = t.exit_trace
+            check("START skips in-flight packing, uploads and the next ray",
+                  t.exit_trace is not None and not t.exit_trace["work_after_start"])
+            check("START restores VRAM bank zero for map UI",
+                  t.exit_trace is not None and t.exit_trace["vram_bank_at_release_fence"] == 0)
         elif case == "scent-bite-priority":
             t.press(["left"],2,0)
             t.arm = [0x60, 0, 0, 0, 0, 0]  # SELECT + B within the same slice

@@ -1392,10 +1392,13 @@ void eye_build_antennae(uint8_t *scratch) BANKED; // 480-byte procedural mask, o
 void eye_pack_column(uint8_t c, uint8_t *scratch) BANKED;
 enum { EYE_HELD, EYE_PRESSED, EYE_HANDLED };
 #define EYE_DPAD (J_LEFT | J_RIGHT | J_UP | J_DOWN)
-static void eye_sample(uint8_t *input) {
+static uint8_t eye_sample(uint8_t *input) {
   uint8_t k = joypad();
-  input[EYE_PRESSED] |= (k & ~input[EYE_HELD]) & (J_A | J_B | J_START | J_SELECT | EYE_DPAD);
+  uint8_t pressed = input[EYE_PRESSED] |
+     ((k & ~input[EYE_HELD]) & (J_A | J_B | J_START | J_SELECT | EYE_DPAD));
+  input[EYE_PRESSED] = pressed;
   input[EYE_HELD] = k;
+  return pressed & J_START;
 }
 
 static void view_cols(uint8_t vx, uint8_t vy, uint8_t c0, uint8_t c1,
@@ -1406,15 +1409,17 @@ static void view_cols(uint8_t vx, uint8_t vy, uint8_t c0, uint8_t c1,
     disable_interrupts();
     view_col(c, vx, vy, eh, angle);
     enable_interrupts();
-    eye_sample(input);
+    // The player has requested the map. Do not finish packing,
+    // uploading, or casting a second abandoned ANT.EYE column.
+    if (eye_sample(input)) break;
     disable_interrupts();
     eye_pack_column(c, tbuf);
     enable_interrupts();
-    eye_sample(input);
+    if (eye_sample(input)) break;
     // The viewport's attributes AND its 2bpp patterns live in bank 1.
     set_win_tiles(c, VY0, 1, VR, tbuf + 504);
     set_bkg_data(tile, VR, tcol);
-    eye_sample(input);
+    if (eye_sample(input)) break;
   }
   VBK_REG = VBK_TILES;
 }

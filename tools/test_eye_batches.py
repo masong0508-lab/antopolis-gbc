@@ -9,7 +9,7 @@ assert span.split("eye19_span_group:",1)[1].split("eye19_span_group_check:",1)[0
 assert span.count("ld b, (hl)")==1 and "pop hl\n    inc sp\n    jp (hl)" in span
 assert "add a, #9" in span and "dec c\n    jr nz, eye19_span_tail" in span
 cols=main.split("static void view_cols(",1)[1].split("// Moved to",1)[0]
-assert cols.count("eye_sample(input);")==3
+assert cols.count("if (eye_sample(input)) break;")==3
 assert "tile = (uint8_t)((c0 << 3) + (c0 << 2))" in cols and "tile += VR" in cols
 assert "set_bkg_data(tile, VR, tcol);" in cols
 print("eight-pixel spans and sequential tile IDs preserve three per-column input sample points")
