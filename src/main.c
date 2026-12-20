@@ -1380,6 +1380,7 @@ void eye_occ_init(void) BANKED;
 void eye_occ_pair(uint8_t ox, uint8_t oy, uint8_t nx, uint8_t ny) BANKED;
 // Draws view columns c0..c1-1. A whole column's 12 tiles are built in RAM and sent with ONE set_bkg_data call.
 void view_col(uint8_t c, uint8_t vx, uint8_t vy, uint8_t eh, uint8_t angle) BANKED; // isolated pure ray march in ROM bank 3
+void eye_entry_tiles(uint8_t *scratch) BANKED; // bank 2; 360 tile IDs plus 120 border attrs
 void eye_build_antennae(uint8_t *scratch) BANKED; // 480-byte procedural mask, once per entry
 // Scratch bytes 0..479 = antenna masks, 480..503 = HUD text,
 // 504..515 = one attribute column, 516..518 = sampled levels, pending edges and last handled levels.
@@ -1494,26 +1495,15 @@ static void eye(void) {                              // pilot a black ant; food,
   if (vi >= MAXA) { say("NO WORKER: GROW COLONY"); sfx_deny(); return; }
   tev |= 16;
   HIDE_SPRITES;
-  // The title help scratch is idle during ANT EYE; use only its first 480
-  // bytes for two gently curved antennae at the bottom of the 3D view.
-  disable_interrupts(); eye_build_antennae(tbuf); enable_interrupts();
+  // Prepare the whole layout before revealing the window. The 480 bytes
+  // of tile-map staging will be reclaimed immediately by the antennae.
+  disable_interrupts(); eye_entry_tiles(tbuf); enable_interrupts();
+  VBK_REG = VBK_TILES; set_win_tiles(0, 0, VX, 18, tbuf);
+  VBK_REG = VBK_ATTRIBUTES;
+  set_win_tiles(0, 0, VX, 2, tbuf + 360);
+  set_win_tiles(0, 14, VX, 4, tbuf + 400);
   VBK_REG = VBK_TILES;
-  for (x = 0; x < VX; x++) for (y = 0; y < VR; y++ ) set_win_tile_xy(x, VY0 + y, x * VR + y);
-  // Clean the bottom four status rows AND the top two header rows with one
-  // bounded loop. Otherwise stale strategy-map/UI glyphs bleed into ANT EYE.
-  for (y = 14; y < 20; y++)
-    for (x = 0; x < VX; x++) set_win_tile_xy(x, (uint8_t)(y < 18 ? y : y - 18), FT);
-  put_str(0, 0, "ANT EYE ANT");
-  put_str(14, 0, "DIR");
-  put_str(0, 15, "UP/DN WALK L/R TURN");
-  put_str(0, 16, "A NEXT ANT  B BITE");
-  put_str(0, 17, "SEL SCENT  START MAP");
-  attr(0, 0, 20, 2);
-  attr(0, 1, 20, 1);
-  attr(0, 14, 20, 2);
-  attr(0, 15, 20, 1);
-  attr(0, 16, 20, 1);
-  attr(0, 17, 20, 2);
+  disable_interrupts(); eye_build_antennae(tbuf); enable_interrupts();
   // Full atlas only once on entry. ROM3 walks the 1,024 food cells,
   // while regular input only updates one or two exact occupancy cells.
   disable_interrupts(); eye_occ_init(); enable_interrupts();

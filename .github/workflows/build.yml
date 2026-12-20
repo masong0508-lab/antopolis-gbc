@@ -45,6 +45,11 @@ jobs:
         run: python3 -u tools/gbc_queen_safety_smoke.py build/empire-ants.gbc --out build/queen-safety
       - name: Keep worker selection, movement and actions in the same location
         run: python3 -u tools/gbc_pilot_safety_smoke.py build/empire-ants.gbc --out build/pilot-safety
+      - name: Verify batched ANT EYE entry for mixed terrain and food detours
+        run: |
+          for fixture in scene food home; do
+            python3 -u tools/gbc_eye_entry_smoke.py build/empire-ants.gbc --fixture "$fixture" --out "build/eye-entry/$fixture" || exit $?
+          done
       - name: Check adjacent detours, in-sweep input and complete viewport bytes
         run: python3 -u tools/gbc_eye_response_smoke.py build/empire-ants.gbc --out build/eye-response
       - name: Reject checksum-valid battery saves with invalid live-world coordinates
@@ -76,6 +81,7 @@ jobs:
             build/queen-safety
             build/pilot-safety
             build/eye-response
+            build/eye-entry
             build/save-integrity
             build/title-help
             build/palette-transitions

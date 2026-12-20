@@ -1,3 +1,11 @@
+## BIP 14: faster ANT EYE entry (GBC)
+
+Open first-person ANT EYE as before with **Select + Start**. Entry now
+uses three bulk window transfers instead of hundreds of individual game
+screen updates. The first matched camera view looks the same, and
+existing saves, controls and link compatibility are unchanged.
+[Timing and verification](docs/BIP14-ANT-EYE-ENTRY.md).
+
 ## BIP 13: turn handoff briefing (GBC)
 
 In **Same GB** Versus, the pass-the-console card shows the incoming

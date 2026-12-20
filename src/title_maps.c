@@ -1,6 +1,7 @@
 #pragma bank 2
 #include <gb/gb.h>
 #include <stdint.h>
+#include <string.h>
 
 void hand_map_name(uint8_t m, char *out) BANKED;
 #define MAP_FONT_TILE 136
@@ -149,4 +150,25 @@ void colony_handoff_tiles(uint8_t *out) BANKED {
   num2(OROW(12) + 13, stock[side]);
   map_text(OROW(13), "", MAP_ROW);
   map_text(OROW(14), "HOLD SEL UP: HOME", MAP_ROW);
+}
+
+// ANT EYE's six readable rows remain in VRAM bank 0. The 240 viewport
+// tiles keep the same column-major IDs used by the ROM3 pattern uploader.
+// Do not clear viewport attributes: each completed ray replaces its own.
+void eye_entry_tiles(uint8_t *out) BANKED {
+  uint8_t x, y, id, *dst = out + 40;
+  map_text(out, "ANT EYE ANT   DIR", MAP_ROW);
+  map_text(out + 20, "", MAP_ROW);
+  for (y = 0; y < 12u; ++y) {
+    for (x = 0, id = y; x < MAP_ROW; ++x, id += 12u) *dst++ = id;
+  }
+  map_text(out + 280, "", MAP_ROW);
+  map_text(out + 300, "UP/DN WALK L/R TURN", MAP_ROW);
+  map_text(out + 320, "A NEXT ANT  B BITE", MAP_ROW);
+  map_text(out + 340, "SEL SCENT  START MAP", MAP_ROW);
+  memset(out + 360, 2, 20); // header
+  memset(out + 380, 1, 20); // ahead
+  memset(out + 400, 2, 20); // feedback
+  memset(out + 420, 1, 40); // movement and actions
+  memset(out + 460, 2, 20); // scent / return
 }
