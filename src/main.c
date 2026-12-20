@@ -1604,7 +1604,9 @@ static void eye(void) {                              // pilot a black ant; food,
     if (((k | input[EYE_PRESSED]) & J_SELECT) && ph[vy][vx] != 255) {
       ph[vy][vx] = 255;
       if (!go) {
-        if (!(k & J_SELECT)) notice = 9; // brief tap: confirm without leaving SCENT ON
+        // Keep a more important action's warning when the buttons
+        // share a short slice. Both actions still affect the real tile.
+        if (!(k & J_SELECT) && !(input[EYE_PRESSED] & (J_A | J_B))) notice = 9;
         go = 2;                          // redraw once, only for changed scent
       }
     }

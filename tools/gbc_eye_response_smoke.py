@@ -27,6 +27,7 @@ REQUIRED_HOOKS = {
     "tap-scent": ("view_col", "eye_ui_notice"),
     "repeat-cross-tap": ("view_col", "eye_ui_ahead"),
     "scent-exit-priority": ("view_col",),
+    "scent-bite-priority": ("view_col", "eye_bite_target"),
     "chords": ("eye_bite_target",),
 }
 
@@ -320,6 +321,15 @@ def run(rom, case, out):
             record["scent_on_exit"] = [before, cart.tile("ph",10,10)]
             check("START exits before buffered scent", t.map_frame is not None
                   and cart.tile("ph",10,10)==before)
+        elif case == "scent-bite-priority":
+            t.press(["left"],2,0)
+            t.arm = [0x60, 0, 0, 0, 0, 0]  # SELECT + B within the same slice
+            t.tick(180)
+            check("combined pulse reached sampling", t.arm is None and not t.inject)
+            check("both actions were attempted once", cart.tile("ph",10,10)==255
+                  and len(t.frames("eye_bite_target"))==1)
+            check("scent confirms silently when bite has the message",
+                  cart.row(14).strip()=="NO ENEMY IN REACH")
         elif case == "repeat-cross-tap":
             t.arm = [0x02, 0, 0, 0, 0, 0]  # LEFT tap while RIGHT remains held
             cart.pyboy.button_press("right")
@@ -393,7 +403,7 @@ def run(rom, case, out):
     return record
 
 
-CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk","tap-scent","repeat-cross-tap","scent-exit-priority")
+CASES = ("food","home","empty","loaded","turn","turn-held","bite","switch","double-a","repeat","exit","priority","chords","scene","tap-turn","tap-walk","tap-scent","repeat-cross-tap","scent-exit-priority","scent-bite-priority")
 
 
 def main():

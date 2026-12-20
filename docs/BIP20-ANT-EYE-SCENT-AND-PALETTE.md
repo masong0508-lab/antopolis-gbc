@@ -4,7 +4,8 @@
   when it is released in the middle of the ray slice. The status reads
   **SCENT MARKED** for that action; it does not leave the controls row
   showing SCENT ON. Holding SELECT continues to mark the normal trail.
-  START still exits before acting on pending scent.
+  START still exits before pending scent, and a simultaneous failed
+  bite or worker change keeps its own message.
 - A momentary opposite direction no longer resets the repeat phase of a
   direction that remains held. Existing holds, tap-to-turn, tap-to-walk,
   chords and action precedence are preserved. Two native negative
@@ -31,11 +32,11 @@ entry and pack commit, and saved ten frames in the same food detour.
 Long waits and cadence quantization explain why the other two scenes
 still span 29 frames; this is not a whole-game FPS or hardware claim.
 
-Full host and art/UI suites, all 19 native gameplay/response cases,
+Full host and art/UI suites, all 20 native gameplay/response cases,
 13 native pilot/save cases, repeat 2D/3D, authored maps, Versus map
 selection, and both BIP19/20 mixed link host roles passed. The
 64 KiB mapper, SRAM format and static 5,999 RAM bytes remain unchanged.
-The fixed bank leaves 237 bytes free and bank 3 leaves 90 bytes free.
+The fixed bank leaves 230 bytes free and bank 3 leaves 90 bytes free.
 
 Reproduce the native scanner with
 `python3 tools/gbc_eye_palette_native.py src/eye_render.c <lcc> <out>`
