@@ -57,6 +57,7 @@ jobs:
           python3 -u tools/gbc_eye_stable_header_smoke.py build/empire-ants.gbc --out build/eye-header
           python3 -u tools/gbc_eye_turn_target_cache.py build/empire-ants.gbc --out build/eye-turn-target
           python3 -u tools/gbc_eye_stable_bearing_smoke.py build/empire-ants.gbc --out build/eye-stable-bearing
+          python3 -u tools/gbc_eye_guide_turn_smoke.py build/empire-ants.gbc --out build/eye-guide-turn
           python3 -u tools/gbc_eye_blocked_audio_smoke.py build/empire-ants.gbc --out build/eye-blocked-audio
           python3 -u tools/gbc_eye_bite_turn_notice.py build/empire-ants.gbc --out build/eye-bite-turn
           python3 -u tools/gbc_eye_bite_walk_notice.py build/empire-ants.gbc --out build/eye-bite-walk

@@ -1541,10 +1541,13 @@ static void eye(void) {                              // pilot a black ant; food,
       }
       // Recalculate nearby berries after a worker change or cell movement,
       // never for each camera turn, frame or ray column.
-      if (need_nav && !ant[vi].carry) {
+      if (need_nav) {
 #ifndef EYE_DIAG_NO_FOOD
-        disable_interrupts(); nav = eye_food_hint(vx, vy); enable_interrupts();
+        if (!ant[vi].carry) {
+          disable_interrupts(); nav = eye_food_hint(vx, vy); enable_interrupts();
+        }
 #endif
+        if (!notice) guide = 1;
         need_nav = 0;
       }
       // Complete the in-progress ray sweep before restarting. Holding a
@@ -1571,7 +1574,6 @@ static void eye(void) {                              // pilot a black ant; food,
         hud_key = i;
       }
       if (notice) notice_start = eye_show_notice(notice);
-      else guide = 1;
     }
     // VBlank time, not ray-loop iterations. The low-byte subtraction
     // survives wrapping; no slice blocks input/HUD for the 76-frame margin.
@@ -1663,7 +1665,7 @@ static void eye(void) {                              // pilot a black ant; food,
           blocked = 0;
           // A turn clears the old blocked warning, not the result of
           // a switch or bite that was just handled in this same slice.
-          if (!(input[EYE_PRESSED] & (J_A | J_B))) notice = 0;
+          if (notice && !(input[EYE_PRESSED] & (J_A | J_B))) { notice = 0; guide = 1; }
           if (!go) go = 2;
         } else {
           x = vx; y = vy; eye_step(&vx, &vy, (dirs & J_UP) ? 1 : -1);
