@@ -1509,7 +1509,7 @@ static uint8_t eye_show_notice(uint8_t notice) {
 static void eye(void) {                              // pilot a black ant; food, scents and combat persist in the colony
   uint8_t i, x, y, k, vi = MAXA, best = 255, d, rep = 0, go = 1, vx = 0, vy = 0, vcol = VX, dirty = 0, dirs, nav = 0, need_nav = 1;
   uint8_t *const input = tbuf + 516;
-  uint8_t notice = 0, notice_start = 0, guide = 0, blocked = 0, render_x = 0, render_y = 0, render_angle = 0;
+  uint8_t hud_key = 255, notice = 0, notice_start = 0, guide = 0, blocked = 0, render_x = 0, render_y = 0, render_angle = 0;
   for (i = 0; i < MAXA; i++) if (vok(i)) { d = dist(ant[i].x, cx) + dist(ant[i].y, cy); if (d < best) { best = d; vi = i; } }
   // There is no controllable ant until the colony hatches a living worker.
   // Do not permit a camera-only 'ghost walk' that changes no real world tile.
@@ -1534,7 +1534,10 @@ static void eye(void) {                              // pilot a black ant; food,
   input[EYE_HANDLED] = 0;             // acknowledge SELECT held on entry
   while (1) {
     if (go) {                                        // 1 = jump to the chosen ant, 2 = same spot (turned / walked)
-      if (go == 1) { vx = ant[vi].x; vy = ant[vi].y; need_nav = 1; blocked = 0; }
+      if (go == 1) {
+        vx = ant[vi].x; vy = ant[vi].y; need_nav = 1; blocked = 0;
+        put_num(11, 0, (uint8_t)(vi + 1u));
+      }
       // Recalculate nearby berries after a worker change or cell movement,
       // never for each camera turn, frame or ray column.
       if (need_nav && !ant[vi].carry) {
@@ -1549,16 +1552,20 @@ static void eye(void) {                              // pilot a black ant; food,
       // Column zero is queued but has not captured a pose yet. Updating
       // that pose must not queue a third, identical 20-column sweep.
       go = 0; if (vcol >= VX) vcol = 0; else if (vcol) dirty = 1;
-      // The selected ant and ahead object have their own information bars.
-      // Rendering is updated only on a player action, not each frame.
-      put_num(11, 0, (uint8_t)(vi + 1u));
-      // Format the bearing and target in the existing banked HUD scratch.
+      // Scent and action sweeps can change the picture without changing
+      // its header. Re-read the real target, but don't rewrite equal text.
       disable_interrupts();
       d = eye_ahead(vx, vy);
-      eye_ui_ahead((char *)tbuf + 480, d, vang);
       enable_interrupts();
-      put_str(18, 0, (const char *)tbuf + 501);
-      put_str(0, 1, (const char *)tbuf + 480);
+      i = (uint8_t)((d << 4) | vang);
+      if (i != hud_key) {
+        hud_key = i;
+        disable_interrupts();
+        eye_ui_ahead((char *)tbuf + 480, d, vang);
+        enable_interrupts();
+        put_str(18, 0, (const char *)tbuf + 501);
+        put_str(0, 1, (const char *)tbuf + 480);
+      }
       if (notice) notice_start = eye_show_notice(notice);
       else guide = 1;
     }
