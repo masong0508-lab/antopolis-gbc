@@ -35,8 +35,8 @@ class Cable:
         self.slots[slot] = val
 
     def read(self, slot):
-        if self.host is None and set(self.slots) == {0x5F, 0xA4}:
-            self.host = self.slots.index(0x5F)
+        if self.host is None and set(self.slots) == in ({0x5F, 0xA4}, {0x60, 0xA5}):
+            self.host = self.slots.index(min(self.slots))
         return self.slots[slot] if not self.barrier.broken else 255
 
     def synchronize(self):
@@ -46,7 +46,7 @@ class Cable:
             pass
 
 
-def run(host_rom, guest_rom, bad_map, orders_rom=None):
+def run(host_rom, guest_rom, bad_map, orders_rom=None, reject_version=False):
     cable = Cable(bad_map)
     lobby = Barrier(2)
 
@@ -73,6 +73,11 @@ def run(host_rom, guest_rom, bad_map, orders_rom=None):
                 c.pyboy.button_release("start")
             c.tick(210)
             mem = c.pyboy.memory
+            if reject_version:
+                assert c.row(0).startswith("2 PLAYERS"), c.row(0)
+                if host:
+                    assert "NO LINK! TRY AGAIN" in c.row(12), c.row(12)
+                return
             if bad_map:
                 if not host:
                     assert "LINK LOST" in c.row(12), c.row(12)
@@ -125,6 +130,9 @@ def run(host_rom, guest_rom, bad_map, orders_rom=None):
         peers = [pool.submit(peer, host) for host in (True, False)]
         for p in peers:
             p.result()
+    if reject_version:
+        assert cable.sent == 0, "mixed revision reached seed/map transfer"
+        return
     assert cable.sent >= 4, "setup did not transfer all four bytes"
     assert cable.injected == bad_map
 
@@ -133,6 +141,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("rom", type=Path)
     ap.add_argument("--legacy-guest", type=Path)
+    ap.add_argument("--reject-legacy", type=Path)
     ap.add_argument("--orders", action="store_true", help="also exercise Orders pause/resume through the cable")
     args = ap.parse_args()
     orders = args.rom if args.orders else None
@@ -141,6 +150,10 @@ def main():
     if args.legacy_guest:
         run(args.rom, args.legacy_guest, False, orders)
         run(args.legacy_guest, args.rom, False, orders)
+    if args.reject_legacy:
+        run(args.rom, args.reject_legacy, False, reject_version=True)
+        run(args.reject_legacy, args.rom, False, reject_version=True)
+        print("Both BIP27 / BIP28 pairings rejected before seed transfer.")
     print("GBC linked ROMs PASS: both receive host Spiral + Hard, both cursors move, invalid map leaves guest setup intact"
           + ("; both mixed-build host pairings also pass." if args.legacy_guest else "."))
 

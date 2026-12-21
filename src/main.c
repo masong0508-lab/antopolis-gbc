@@ -743,21 +743,25 @@ static void pick(uint8_t i) {
   sfx_mana(); say("PERK TAKEN!");
 }
 // 3x3 patch around (px,py): every tile sinks one level (FLASH FLOOD, and the player's flood). q = EARTHQUAKE: each tile goes up or down.
-static void hit(uint8_t px, uint8_t py, uint8_t q) {
+static uint8_t hit(uint8_t px, uint8_t py, uint8_t q) {
   int8_t x, y;
+  uint8_t changed = q;  // earthquakes keep their original redraw path
   // Resolve the full 3x3 event BEFORE painting any transition tiles.
   // Keep the exact original RNG order for deterministic two-player games.
   for (y = (int8_t)py - 1; y <= (int8_t)py + 1; y++) for (x = (int8_t)px - 1; x <= (int8_t)px + 1; x++)
     if (x >= 0 && y >= 0 && x < W && y < H && !is_nest(x, y)) {
-      if (q && (rand() & 1)) { if (hgt[y][x] < 3) hgt[y][x]++; } else if (hgt[y][x]) hgt[y][x]--;
+      if (q && (rand() & 1)) { if (hgt[y][x] < 3) hgt[y][x]++; }
+      else if (hgt[y][x]) { hgt[y][x]--; changed = 1; }
       if (!hgt[y][x]) food[y][x] = 0;  // submerged berries never survive
     }
+  if (!changed) return 0;
   // 5x5 maximum one-write-per-cell pass instead of 9 x (1+4)=45
   // redundant map writes/banked seam lookups. All surrounding edges
   // reflect final heights, with no new RAM or runtime framebuffer.
   for (y = (int8_t)py - 2; y <= (int8_t)py + 2; y++) for (x = (int8_t)px - 2; x <= (int8_t)px + 2; x++)
     if (x >= 0 && y >= 0 && x < W && y < H)
       draw_cell((uint8_t)x, (uint8_t)y);
+  return 1;
 }
 static void disaster(void) {                       // hits both colonies alike, anywhere on the map
   uint8_t q = rand() & 1;
@@ -1025,8 +1029,8 @@ static void offering(void) {
 }
 static void flood(void) {
   if (mana < fcost) { sfx_deny(); say("NOT ENOUGH MANA"); return; }
-  mana -= fcost; sfx_flood(); tev |= 8;
-  hit(cx, cy, 0); say("GROUND FLOODED");
+  if (!hit(cx, cy, 0)) { sfx_deny(); say("NO LAND TO FLOOD"); return; }
+  mana -= fcost; sfx_flood(); tev |= 8; say("GROUND FLOODED");
 }
 
 // ---------- camera ----------
@@ -1238,8 +1242,8 @@ static void records_screen(void) {
 // ---------- 2 PLAYERS ----------
 // Only matching multiplayer revisions should handshake. The distinct pair of
 // greeting bytes rejects older ROMs before either side applies a foreign seed.
-#define LINK_HELLO 0x5F   // 0x5E/0xA3 before the MAP choice was shared over the cable
-#define LINK_ACK   0xA4
+#define LINK_HELLO 0x60   // flood no-op validation is synchronized
+#define LINK_ACK   0xA5
 // LINK CABLE: the GBs swap their joypad bytes every frame and run the same game in lockstep (same seed, same rules).
 // Swap one byte with the other GB. The GB that pressed START clocks (master); the other waits on its clock and
 // never sends 0xFF, so 0xFF means "not ready yet". lkl = 1 when nothing came back for ~3 s.

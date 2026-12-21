@@ -64,6 +64,8 @@ jobs:
         run: python3 -u tools/gbc_hand_map_smoke.py build/empire-ants.gbc --out build/hand-maps
       - name: Browse and start authored maps in the versus lobby
         run: python3 -u tools/gbc_versus_map_smoke.py build/empire-ants.gbc --out build/versus-map
+      - name: Charge mana only when the player flood lowers terrain
+        run: python3 -u tools/gbc_flood_smoke.py build/empire-ants.gbc --out build/player-flood
       - name: Restore colony HUD through action and modifier transitions
         run: python3 -u tools/gbc_colony_hud_smoke.py build/empire-ants.gbc --out build/colony-hud
       - name: Play both Same GB turns and verify the incoming handoff card
