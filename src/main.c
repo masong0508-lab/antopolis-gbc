@@ -530,6 +530,7 @@ static void fade_level(uint8_t lvl, uint8_t tit) { fade_calc(lvl, tit); fade_app
 
 // ---------- world ----------
 static void draw_sprites(void);
+static uint8_t walker_visible_tail;
 static uint8_t is_nest(uint8_t x, uint8_t y) {
   return (x == nestx[0] && y == nesty[0]) || (x == nestx[1] && y == nesty[1]);
 }
@@ -989,6 +990,7 @@ static void newgame(uint8_t load) {
   SCX_REG = (uint8_t)scx; SCY_REG = (uint8_t)scy;
   SHOW_WIN; SHOW_SPRITES;
   fade_level(0, 0);
+  walker_visible_tail = NSPR;  // the title uses some gameplay OAM slots
   draw_sprites();
   DISPLAY_ON;
   music_start();                       // the game loop starts as the picture fades in
@@ -1088,7 +1090,10 @@ static void draw_sprites(void) {
     eye_animate_walkers(s, (uint8_t)(walker_redraw_clock >> 2), tbuf);
     enable_interrupts();
   }
-  while (s < NSPR) move_sprite(ANTSPR + s++, 0, 0);
+  // Slots beyond the last visible prefix are already hidden. Clear
+  // only the newly vacated range, leaving tile and palette bytes alone.
+  for (i = s; i < walker_visible_tail; i++) move_sprite(ANTSPR + i, 0, 0);
+  walker_visible_tail = s;
   for (i = 0; i < 2; i++) {
     if (qhp[i]) place(QSPR + i, nestx[i], nesty[i]); else move_sprite(QSPR + i, 0, 0);
   }

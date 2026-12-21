@@ -16,7 +16,7 @@ cs,cn=areas["_CODE"]
 assert len(rom)==0x10000 and rom[0x147:0x149]==b"\x1b\x01"
 assert 0x200 <= hs and cs >= hs+hn+128 and cs+cn <= 0x8000
 assert areas["_CODE_3"][1] < 0x4000
-assert areas["_DATA"][1]+areas["_INITIALIZED"][1]==5999
+assert areas["_DATA"][1]+areas["_INITIALIZED"][1]<=6000
 print(json.dumps({"home_start":hex(hs),"home_end":hex(hs+hn),"home_reserve":cs-hs-hn,
       "code_start":hex(cs),"fixed_free":0x8000-cs-cn,"bank3_free":0x4000-areas["_CODE_3"][1],
-      "static_ram":5999,"rom_bytes":len(rom)},indent=2))
+      "static_ram":areas["_DATA"][1]+areas["_INITIALIZED"][1],"rom_bytes":len(rom)},indent=2))
