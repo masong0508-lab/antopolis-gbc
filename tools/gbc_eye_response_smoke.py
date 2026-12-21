@@ -20,14 +20,14 @@ REQUIRED_HOOKS = {
     # These cases report counts for all hooks.
     **dict.fromkeys(("empty", "loaded", *SLICE_CASES), HOOKS),
     "no-ray": tuple(name for name in HOOKS if name not in NO_RAY_OPTIONAL_HOOKS),
-    "repeat": ("view_col", "eye_ui_ahead"),
-    "sweep-boundary": ("view_col", "eye_ui_ahead", "joypad", "eye_pack_column"),
+    "repeat": ("view_col", "joypad"),
+    "sweep-boundary": ("view_col", "joypad", "eye_pack_column"),
     "double-a": ("eye_occ_pair",),
     "tap-turn": ("view_col",),
     "tap-walk": ("view_col", "eye_occ_pair"),
     "opposed-input": ("view_col", "eye_occ_pair"),
     "tap-scent": ("view_col", "eye_ui_notice"),
-    "repeat-cross-tap": ("view_col", "eye_ui_ahead"),
+    "repeat-cross-tap": ("view_col", "joypad"),
     "scent-exit-priority": ("view_col", "waitpadup"),
     "scent-bite-priority": ("view_col", "eye_bite_target"),
     "chords": ("eye_bite_target",),
@@ -92,11 +92,13 @@ class Trace:
                         (line.split() for line in symbol_path.read_text().splitlines()
                          if line.startswith("DEF "))}
         required = ["_sys_time", *("_" + name for name in REQUIRED_HOOKS.get(case, ()))]
-        if case in ("no-ray", "repeat", "turn", "turn-held", "tap-turn", "tap-walk", "tap-scent", "repeat-cross-tap", "opposed-input"):
+        if case in ("no-ray", "sweep-boundary", "repeat", "turn", "turn-held", "tap-turn", "tap-walk", "tap-scent", "repeat-cross-tap", "opposed-input"):
             required.append("_vang")
         missing = [name for name in required if name not in self.symbols]
         if missing:
             raise RuntimeError(f"{case}: missing required symbols in {symbol_path}: {', '.join(missing)}")
+        self.angle_addr = self.symbols.get("_vang")
+        self.last_angle = cart.pyboy.memory[self.angle_addr] if self.angle_addr is not None else None
         for name in HOOKS:
             address = self.symbols.get("_" + name)
             if address is not None:
@@ -139,6 +141,13 @@ class Trace:
                 self.start_edge = (self.cart.pyboy._cycles(), len(self.events))
 
     def hook(self, name):
+        if name in ("joypad", "view_col") and self.angle_addr is not None:
+            # Track the camera itself, not formatter calls. Two raw
+            # angles can show the same target and compass label.
+            angle = self.cart.pyboy.memory[self.angle_addr]
+            if angle != self.last_angle:
+                self.heading_at_ray.append(len(self.rays))
+                self.last_angle = angle
         if name == "view_col":
             # GBDK's banked-call ABI stacks the return/bank trampoline
             # and caller return address (six bytes) before these five args.
@@ -152,8 +161,6 @@ class Trace:
                 # First column of a two-column input slice: queue levels for
                 # its six samples (rise, release, rise, then held).
                 self.inject, self.arm = self.arm, None
-        elif name == "eye_ui_ahead":
-            self.heading_at_ray.append(len(self.rays))
         self.events.append((self.frame, name, self.cart.pyboy.memory[0xff4f] & 1))
 
     def tick(self, n):
@@ -180,6 +187,8 @@ class Trace:
         self.vblanks.clear()
         self.rays.clear()
         self.heading_at_ray.clear()
+        if self.angle_addr is not None:
+            self.last_angle = self.cart.pyboy.memory[self.angle_addr]
 
     def frames(self, name):
         return [f for f, n, _ in self.events if n == name]
