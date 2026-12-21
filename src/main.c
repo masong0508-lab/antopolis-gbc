@@ -1656,9 +1656,14 @@ static void eye(void) {                              // pilot a black ant; food,
     input[EYE_HANDLED] = k;
     if (dirs) {
       if (rep == 0 || (rep >= 8 && !(rep & 3))) {
-        if (dirs & J_RIGHT) { vang = (vang + 1) & 15; blocked = notice = 0; go = 2; }
-        else if (dirs & J_LEFT) { vang = (vang + 15) & 15; blocked = notice = 0; go = 2; }
-        else {
+        if (dirs & (J_RIGHT | J_LEFT)) {
+          vang = (vang + ((dirs & J_RIGHT) ? 1u : 15u)) & 15;
+          blocked = 0;
+          // A turn clears the old blocked warning, not the result of
+          // a switch or bite that was just handled in this same slice.
+          if (!(input[EYE_PRESSED] & (J_A | J_B))) notice = 0;
+          go = 2;
+        } else {
           x = vx; y = vy; eye_step(&vx, &vy, (dirs & J_UP) ? 1 : -1);
           if (vx != x || vy != y) {
             notice = eye_pilot(vi, vx, vy, (uint8_t)(k & J_SELECT));

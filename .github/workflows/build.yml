@@ -57,6 +57,7 @@ jobs:
           python3 -u tools/gbc_eye_stable_header_smoke.py build/empire-ants.gbc --out build/eye-header
           python3 -u tools/gbc_eye_turn_target_cache.py build/empire-ants.gbc --out build/eye-turn-target
           python3 -u tools/gbc_eye_blocked_audio_smoke.py build/empire-ants.gbc --out build/eye-blocked-audio
+          python3 -u tools/gbc_eye_bite_turn_notice.py build/empire-ants.gbc --out build/eye-bite-turn
       - name: Reject checksum-valid battery saves with invalid live-world coordinates
         run: python3 -u tools/gbc_save_integrity_smoke.py build/empire-ants.gbc --out build/save-integrity
       - name: Verify title controls and line/page help navigation
