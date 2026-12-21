@@ -1667,7 +1667,9 @@ static void eye(void) {                              // pilot a black ant; food,
           x = vx; y = vy; eye_step(&vx, &vy, (dirs & J_UP) ? 1 : -1);
           if (vx != x || vy != y) {
             d = eye_pilot(vi, vx, vy, (uint8_t)(k & J_SELECT));
-            if (d || !(input[EYE_PRESSED] & J_B)) notice = d;
+            // If no new tile event occurred, keep a pickup/delivery
+            // resolved at the newly selected worker, or a bite result.
+            if (d || !(input[EYE_PRESSED] & (J_A | J_B))) notice = d;
             if (!go) go = 2;
             need_nav = 1; blocked = 0;
           } else {
@@ -1676,9 +1678,9 @@ static void eye(void) {                              // pilot a black ant; food,
             if (!blocked || (input[EYE_PRESSED] & dirs)) {
               sfx_deny();
               blocked = 1;
-              // A deliberate bite has already identified its outcome.
-              // A simultaneous blocked step must not overwrite that line.
-              if (!(input[EYE_PRESSED] & J_B)) {
+              // A simultaneous blocked step must not overwrite an
+              // actual switch, pickup, delivery or bite notice.
+              if (!notice || !(input[EYE_PRESSED] & (J_A | J_B))) {
                 if (notice != 1) notice_start = eye_show_notice(1);
                 else notice_start = (uint8_t)sys_time;
                 notice = 1;
