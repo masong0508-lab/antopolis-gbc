@@ -1662,21 +1662,27 @@ static void eye(void) {                              // pilot a black ant; food,
           // A turn clears the old blocked warning, not the result of
           // a switch or bite that was just handled in this same slice.
           if (!(input[EYE_PRESSED] & (J_A | J_B))) notice = 0;
-          go = 2;
+          if (!go) go = 2;
         } else {
           x = vx; y = vy; eye_step(&vx, &vy, (dirs & J_UP) ? 1 : -1);
           if (vx != x || vy != y) {
-            notice = eye_pilot(vi, vx, vy, (uint8_t)(k & J_SELECT));
-            go = 2; need_nav = 1; blocked = 0;
+            d = eye_pilot(vi, vx, vy, (uint8_t)(k & J_SELECT));
+            if (d || !(input[EYE_PRESSED] & J_B)) notice = d;
+            if (!go) go = 2;
+            need_nav = 1; blocked = 0;
           } else {
             // A held wall repeat must not retrigger the denial tone or
             // reclaim the HUD. A fresh press still gets both cues.
             if (!blocked || (input[EYE_PRESSED] & dirs)) {
               sfx_deny();
               blocked = 1;
-              if (notice != 1) notice_start = eye_show_notice(1);
-              else notice_start = (uint8_t)sys_time;
-              notice = 1;
+              // A deliberate bite has already identified its outcome.
+              // A simultaneous blocked step must not overwrite that line.
+              if (!(input[EYE_PRESSED] & J_B)) {
+                if (notice != 1) notice_start = eye_show_notice(1);
+                else notice_start = (uint8_t)sys_time;
+                notice = 1;
+              }
             }
           }
         }
