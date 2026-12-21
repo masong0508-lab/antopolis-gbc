@@ -35,7 +35,7 @@ class Cable:
         self.slots[slot] = val
 
     def read(self, slot):
-        if self.host is None and set(self.slots) == in ({0x5F, 0xA4}, {0x60, 0xA5}):
+        if self.host is None and set(self.slots) in ({0x5F, 0xA4}, {0x60, 0xA5}):
             self.host = self.slots.index(min(self.slots))
         return self.slots[slot] if not self.barrier.broken else 255
 
