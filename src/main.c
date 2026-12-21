@@ -1664,10 +1664,10 @@ static void eye(void) {                              // pilot a black ant; food,
             notice = eye_pilot(vi, vx, vy, (uint8_t)(k & J_SELECT));
             go = 2; need_nav = 1; blocked = 0;
           } else {
-            sfx_deny();
-            // Keep a held blocked direction from reclaiming the HUD on
-            // every auto-repeat, but give a fresh press its own timeout.
+            // A held wall repeat must not retrigger the denial tone or
+            // reclaim the HUD. A fresh press still gets both cues.
             if (!blocked || (input[EYE_PRESSED] & dirs)) {
+              sfx_deny();
               blocked = 1;
               if (notice != 1) notice_start = eye_show_notice(1);
               else notice_start = (uint8_t)sys_time;
