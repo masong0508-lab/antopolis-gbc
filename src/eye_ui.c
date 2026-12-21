@@ -32,7 +32,7 @@ void eye_ui_scent(char *b,uint8_t active) BANKED {
 // plus NUL. Caller reserves scratch bytes 480..503 (640 bytes available).
 void eye_ui_ahead(char *b,uint8_t target,uint8_t angle) BANKED {
   static const char *const COMPASS[8]={"E ","SE","S ","SW","W ","NW","N ","NE"};
-  const char *heading = COMPASS[((angle + ((angle & 4u) != 0)) & 15u) >> 1];
+  const char *heading = COMPASS[EYE_BEARING(angle)];
   static const char *const names[11]={
     "AHEAD: MAP EDGE", "AHEAD: WATER BLOCKS", "AHEAD: STEEP CLIFF",
     "AHEAD: CLEAR PATH", "AHEAD: FOOD WALK", "AHEAD: FRIENDLY ANT",

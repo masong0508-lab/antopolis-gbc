@@ -1,6 +1,9 @@
 #ifndef ANTOPOLIS_EYE_STEPS_H
 #define ANTOPOLIS_EYE_STEPS_H
 #include <stdint.h>
+// Visible compass labels are coarser than the 16 ray-march headings.
+#define EYE_BEARING(angle) ((((angle) + (((angle) & 4u) != 0)) & 15u) >> 1)
+
 #define EYE_WORLD 32
 // Near calls shared by the ROM3 navigation and HUD modules.
 uint8_t eye_legal_leg(uint8_t heights[EYE_WORLD][EYE_WORLD],

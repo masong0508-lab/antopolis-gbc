@@ -14,6 +14,7 @@
 #include "terrain_food.h"  // submerged berry removal shared with the GBA port
 #include "results_calc.h"  // bank-3 record updates; original SRAM bytes preserved
 #include "palette_fade.h"  // four-color bank-3 batches; original fade buffers
+#include "eye_steps.h"
 #include "eye_occupancy.h" // original six-byte worker type, banked per-tile visibility
 #include "colony_defense.h" // inexpensive local defense near either queen
 #include "help_paging.h" // safe one-line and full-page help navigation
@@ -1557,12 +1558,13 @@ static void eye(void) {                              // pilot a black ant; food,
       disable_interrupts();
       d = eye_ahead(vx, vy);
       enable_interrupts();
-      i = (uint8_t)((d << 4) | vang);
+      // Cache the actual glyph pair, not the finer ray heading.
+      i = (uint8_t)((d << 4) | EYE_BEARING(vang));
       if (i != hud_key) {
         disable_interrupts();
         eye_ui_ahead((char *)tbuf + 480, d, vang);
         enable_interrupts();
-        put_str(18, 0, (const char *)tbuf + 501);
+        if ((hud_key & 15u) != (i & 15u)) put_str(18, 0, (const char *)tbuf + 501);
         // Actual ray angle can change several times without changing
         // the target category. Keep its existing 20 glyphs in place.
         if ((hud_key >> 4) != d) put_str(0, 1, (const char *)tbuf + 480);

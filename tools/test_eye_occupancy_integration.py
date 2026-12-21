@@ -44,7 +44,10 @@ assert "eye_ui_ahead((char *)tbuf + 480, d, vang);" in eye
 assert "put_str(18, 0, (const char *)tbuf + 501);" in eye
 assert "COMPASS[" not in eye
 labels = re.findall(r'"([A-Z ]{2})"', re.search(r"COMPASS\[8\]\s*=\s*\{([^}]+)\}", ui_source).group(1))
-index_expr = re.search(r"const char \*heading = COMPASS\[(.*?)\];", ui_source).group(1)
+assert "COMPASS[EYE_BEARING(angle)]" in ui_source
+assert "EYE_BEARING(vang)" in eye
+index_expr = re.search(r"^#define EYE_BEARING\(angle\) (.*)$",
+                       Path("src/eye_steps.h").read_text(), re.M).group(1)
 index_expr = re.sub(r"(?<=\d)u\b", "", index_expr).replace("angle","vang")
 for vang in range(16):
     expected = ("N" if dy[vang]<0 else "S" if dy[vang]>0 else "") + ("W" if dx[vang]<0 else "E" if dx[vang]>0 else "")
