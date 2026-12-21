@@ -134,7 +134,7 @@ assert "draw_cell((uint8_t)x, (uint8_t)y)" in gameplay
 assert "refresh_terrain_neighbors(cx, cy)" in gameplay
 # Flood and earthquake code must redraw edges once after all edits,
 # not 45 repetitive writes (nine changed cells times four neighbors).
-hit = gameplay.split("static void hit(uint8_t px, uint8_t py, uint8_t q) {", 1)[1]
+hit = gameplay.split("static uint8_t hit(uint8_t px, uint8_t py, uint8_t q) {", 1)[1]
 hit = hit.split("static void disaster(void)", 1)[0]
 assert hit.count("draw_cell(") == 1 and "refresh_terrain_neighbors(" not in hit
 assert "if (is_nest(x, y)) tile = BT + 4" in gameplay

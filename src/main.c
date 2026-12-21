@@ -749,7 +749,7 @@ static uint8_t hit(uint8_t px, uint8_t py, uint8_t q) {
   // Resolve the full 3x3 event BEFORE painting any transition tiles.
   // Keep the exact original RNG order for deterministic two-player games.
   for (y = (int8_t)py - 1; y <= (int8_t)py + 1; y++) for (x = (int8_t)px - 1; x <= (int8_t)px + 1; x++)
-    if (x >= 0 && y >= 0 && x < W && y < H && !is_nest(x, y)) {
+    if ((uint8_t)x < W && (uint8_t)y < H && !is_nest(x, y)) {
       if (q && (rand() & 1)) { if (hgt[y][x] < 3) hgt[y][x]++; }
       else if (hgt[y][x]) { hgt[y][x]--; changed = 1; }
       if (!hgt[y][x]) food[y][x] = 0;  // submerged berries never survive
@@ -759,7 +759,7 @@ static uint8_t hit(uint8_t px, uint8_t py, uint8_t q) {
   // redundant map writes/banked seam lookups. All surrounding edges
   // reflect final heights, with no new RAM or runtime framebuffer.
   for (y = (int8_t)py - 2; y <= (int8_t)py + 2; y++) for (x = (int8_t)px - 2; x <= (int8_t)px + 2; x++)
-    if (x >= 0 && y >= 0 && x < W && y < H)
+    if ((uint8_t)x < W && (uint8_t)y < H)
       draw_cell((uint8_t)x, (uint8_t)y);
   return 1;
 }
