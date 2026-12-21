@@ -1559,12 +1559,14 @@ static void eye(void) {                              // pilot a black ant; food,
       enable_interrupts();
       i = (uint8_t)((d << 4) | vang);
       if (i != hud_key) {
-        hud_key = i;
         disable_interrupts();
         eye_ui_ahead((char *)tbuf + 480, d, vang);
         enable_interrupts();
         put_str(18, 0, (const char *)tbuf + 501);
-        put_str(0, 1, (const char *)tbuf + 480);
+        // Actual ray angle can change several times without changing
+        // the target category. Keep its existing 20 glyphs in place.
+        if ((hud_key >> 4) != d) put_str(0, 1, (const char *)tbuf + 480);
+        hud_key = i;
       }
       if (notice) notice_start = eye_show_notice(notice);
       else guide = 1;
